@@ -1522,9 +1522,39 @@ function drawKid(x, y, peekingOnly = false) {
   const k = state.kidPreset;
   const bob = Math.abs(Math.sin(state.kid.walkPhase)) * 5;
   const swing = Math.sin(state.kid.walkPhase) * 8;
+  const headY = peekingOnly ? -32 : -72;
 
   ctx.save();
   ctx.translate(x, y - bob);
+
+  // Back hair layer (drawn behind body & head)
+  ctx.fillStyle = k.hair;
+  if (k.hairStyle === 'long') {
+    roundRect(-23, headY - 8, 46, 46, 18);
+    ctx.fill();
+  } else if (k.hairStyle === 'pigtails') {
+    // Left & right pigtails
+    ctx.beginPath();
+    ctx.ellipse(-25, headY + 4, 8, 16, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(25, headY + 4, 8, 16, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    // Hair ties
+    ctx.fillStyle = k.hairAccent || '#fde047';
+    ctx.beginPath();
+    ctx.arc(-20, headY - 6, 4.5, 0, Math.PI * 2);
+    ctx.arc(20, headY - 6, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k.hairStyle === 'puffs') {
+    ctx.beginPath();
+    ctx.arc(-21, headY - 14, 12, 0, Math.PI * 2);
+    ctx.arc(21, headY - 14, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = k.hairAccent || '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(-16, headY - 10, 4.5, 0, Math.PI * 2);
+    ctx.arc(16, headY - 10, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (!peekingOnly) {
     // Ground shadow
@@ -1543,8 +1573,8 @@ function drawKid(x, y, peekingOnly = false) {
     }
 
     // Legs
-    ctx.strokeStyle = k.pants;
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = k.outfit === 'dress' || k.outfit === 'skirt' ? k.skin : k.pants;
+    ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-7, -22);
@@ -1553,32 +1583,101 @@ function drawKid(x, y, peekingOnly = false) {
     ctx.lineTo(7 + swing, 0);
     ctx.stroke();
 
-    // Hoodie torso
-    ctx.fillStyle = k.hoodie;
-    roundRect(-18, -56, 36, 38, 12);
+    // Shoes
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.ellipse(-7 - swing, 2, 6, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(7 + swing, 2, 6, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Pocket
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    roundRect(-10, -34, 20, 12, 5);
-    ctx.fill();
+
+    // Outfit torso
+    if (k.outfit === 'dress') {
+      ctx.fillStyle = k.hoodie;
+      ctx.beginPath();
+      ctx.moveTo(-14, -56);
+      ctx.lineTo(14, -56);
+      ctx.lineTo(24, -14);
+      ctx.lineTo(-24, -14);
+      ctx.closePath();
+      ctx.fill();
+      // Waist ribbon
+      ctx.fillStyle = k.hairAccent || '#f472b6';
+      ctx.fillRect(-17, -38, 34, 6);
+    } else if (k.outfit === 'skirt') {
+      ctx.fillStyle = k.hoodie;
+      roundRect(-16, -56, 32, 24, 10);
+      ctx.fill();
+      ctx.fillStyle = k.pants;
+      ctx.beginPath();
+      ctx.moveTo(-16, -34);
+      ctx.lineTo(16, -34);
+      ctx.lineTo(23, -15);
+      ctx.lineTo(-23, -15);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = k.hoodie;
+      roundRect(-18, -56, 36, 38, 12);
+      ctx.fill();
+      // Hoodie pocket
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      roundRect(-10, -34, 20, 12, 5);
+      ctx.fill();
+    }
   }
 
   // Head
-  const headY = peekingOnly ? -32 : -72;
   ctx.fillStyle = k.skin;
   ctx.beginPath();
   ctx.arc(0, headY, 20, 0, Math.PI * 2);
   ctx.fill();
 
-  // Hair cap
+  // Front hair cap & style details
   ctx.fillStyle = k.hair;
   ctx.beginPath();
   ctx.arc(0, headY - 4, 21, Math.PI * 0.95, Math.PI * 2.05);
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(-14, headY - 6, 8, 0, Math.PI * 2);
-  ctx.arc(14, headY - 6, 8, 0, Math.PI * 2);
-  ctx.fill();
+
+  if (k.hairStyle === 'long') {
+    // Swept bangs + headband bow
+    ctx.beginPath();
+    ctx.arc(-13, headY - 7, 8, 0, Math.PI * 2);
+    ctx.arc(13, headY - 7, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = k.hairAccent || '#f472b6';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, headY - 4, 19, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    // Little bow on right
+    ctx.fillStyle = k.hairAccent || '#f472b6';
+    ctx.beginPath();
+    ctx.arc(13, headY - 19, 4.5, 0, Math.PI * 2);
+    ctx.arc(19, headY - 16, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k.hairStyle === 'curly') {
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(i * 8, headY - 17 + Math.abs(i) * 2, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (k.hairStyle === 'spiky') {
+    ctx.beginPath();
+    ctx.moveTo(-16, headY - 14);
+    ctx.lineTo(-10, headY - 28);
+    ctx.lineTo(-3, headY - 17);
+    ctx.lineTo(3, headY - 30);
+    ctx.lineTo(9, headY - 17);
+    ctx.lineTo(16, headY - 26);
+    ctx.lineTo(18, headY - 12);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(-14, headY - 6, 8, 0, Math.PI * 2);
+    ctx.arc(14, headY - 6, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Eyes & smile
   const dir = peekingOnly ? 0 : state.kid.facing * 4;
@@ -1587,8 +1686,19 @@ function drawKid(x, y, peekingOnly = false) {
   ctx.arc(-6 + dir, headY + 1, 2.7, 0, Math.PI * 2);
   ctx.arc(6 + dir, headY + 1, 2.7, 0, Math.PI * 2);
   ctx.fill();
+  // Cute eyelashes for girl presets
+  if (k.gender === 'girl') {
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-8 + dir, headY - 1);
+    ctx.lineTo(-10.5 + dir, headY - 3);
+    ctx.moveTo(8 + dir, headY - 1);
+    ctx.lineTo(10.5 + dir, headY - 3);
+    ctx.stroke();
+  }
   // Rosy cheeks
-  ctx.fillStyle = 'rgba(244, 114, 182, 0.4)';
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.42)';
   ctx.beginPath();
   ctx.arc(-11 + dir, headY + 6, 3.5, 0, Math.PI * 2);
   ctx.arc(11 + dir, headY + 6, 3.5, 0, Math.PI * 2);
@@ -1810,7 +1920,8 @@ function initPickers() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'picker-chip' + (state.kidPreset.id === preset.id ? ' active' : '');
-    btn.innerHTML = `<span class="swatch" style="background:${preset.hoodie}"></span>${preset.name}`;
+    const icon = preset.gender === 'girl' ? '👧' : '👦';
+    btn.innerHTML = `<span class="swatch" style="background:${preset.hoodie}"></span>${icon} ${preset.name}`;
     btn.addEventListener('click', () => {
       state.kidPreset = preset;
       sfx.pickup();
