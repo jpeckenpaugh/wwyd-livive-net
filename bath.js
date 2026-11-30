@@ -242,12 +242,13 @@ function drawMom(ctx, state) {
   if (state.dad.slide <= 0.01) return;
   const x = 935 - state.dad.slide * 48;
   const y = 266;
+  const tone = state.parentTone || { skin: '#f3c49d', hair: '#7c2d12' };
 
   ctx.save();
   ctx.translate(x, y);
 
   // Hair behind head
-  ctx.fillStyle = '#7c2d12';
+  ctx.fillStyle = tone.hair;
   roundRect(ctx, -23, -36, 46, 46, 18);
   ctx.fill();
 
@@ -257,13 +258,13 @@ function drawMom(ctx, state) {
   ctx.fill();
 
   // Head
-  ctx.fillStyle = '#f3c49d';
+  ctx.fillStyle = tone.skin;
   ctx.beginPath();
   ctx.arc(0, -24, 21, 0, Math.PI * 2);
   ctx.fill();
 
   // Front hair bangs
-  ctx.fillStyle = '#7c2d12';
+  ctx.fillStyle = tone.hair;
   ctx.beginPath();
   ctx.arc(0, -30, 21, Math.PI, 0);
   ctx.fill();

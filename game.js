@@ -2,12 +2,15 @@ import { sfx } from './audio.js';
 import {
   KID_PRESETS,
   PET_PRESETS,
+  PARENT_TONES,
   FORT_PIECES,
   TABLE_MESS,
   HOMEWORK_QUESTIONS,
   DAD_CHECKINS,
   SCENES,
   MOM_CHECKINS,
+  BEDTIME_STORIES,
+  BEDROOM_CHECKINS,
 } from './data.js';
 import {
   BATH_ZONES,
@@ -19,6 +22,14 @@ import {
   drawBathToyIcon,
   drawBathScene,
 } from './bath.js';
+import {
+  BED_ZONES,
+  createBedState,
+  getBedCozyScore,
+  findBedInteractable,
+  drawBedToyIcon,
+  drawBedScene,
+} from './bedroom.js';
 
 const W = 960;
 const H = 540;
@@ -71,6 +82,11 @@ const ui = {
   brushProgress: document.getElementById('brush-progress'),
   teethGrid: document.getElementById('teeth-grid'),
   btnBrushClose: document.getElementById('btn-brush-close'),
+  // Bedtime story modal
+  storyModal: document.getElementById('modal-story'),
+  storyChoices: document.getElementById('story-choices'),
+  storyBlurb: document.getElementById('story-blurb'),
+  btnStoryClose: document.getElementById('btn-story-close'),
   // Dad speech bubble
   dadPopup: document.getElementById('dad-popup'),
   dadLine: document.getElementById('dad-line'),
@@ -84,15 +100,21 @@ const ui = {
   btnEndAgain: document.getElementById('btn-end-again'),
 };
 
+function pickRandomParentTone() {
+  return PARENT_TONES[Math.floor(Math.random() * PARENT_TONES.length)];
+}
+
 const state = {
-  scene: 'fort', // 'fort' | 'bath'
+  scene: 'fort', // 'fort' | 'bath' | 'bed'
   mode: 'title', // 'title' | 'playing' | 'freeplay' | 'ended'
   paused: false,
   timeLeft: TOTAL_TIME,
   elapsed: 0,
   kidPreset: KID_PRESETS[0],
   petPreset: PET_PRESETS[0],
+  parentTone: pickRandomParentTone(),
   bath: createBathState(),
+  bed: createBedState(),
   kid: {
     x: 340,
     y: FLOOR_Y,
@@ -246,11 +268,14 @@ function resetGame(mode = 'playing') {
   state.cookieCooldown = 0;
   state.particles = [];
   state.pointer.dragging = null;
+  state.parentTone = pickRandomParentTone();
   state.bath = createBathState();
+  state.bed = createBedState();
 
   ui.titleModal.hidden = true;
   ui.hwModal.hidden = true;
   ui.brushModal.hidden = true;
+  ui.storyModal.hidden = true;
   ui.dadPopup.hidden = true;
   ui.endModal.hidden = true;
 
@@ -260,6 +285,13 @@ function resetGame(mode = 'playing') {
       mode === 'freeplay'
         ? 'Free Play Bath Time! Pop bubbles, splash toys, brush teeth & get cozy.'
         : 'Take a bubble bath, use the restroom, wash hands, brush teeth & grab cozy PJs!',
+      3.8
+    );
+  } else if (state.scene === 'bed') {
+    showToast(
+      mode === 'freeplay'
+        ? 'Free Play Bedroom! Turn on the star lamp, pick a story, and tuck into bed.'
+        : 'Tidy your floor toys, pack your backpack, pick a story & turn on the star lamp!',
       3.8
     );
   } else {
@@ -321,10 +353,33 @@ function updateHud() {
     ui.pillHw.textContent = brushDone ? '🪥 Teeth Sparkly ✓' : '🪥 Brush Teeth';
     ui.pillHw.classList.toggle('done', brushDone);
 
-    ui.btnScene.textContent = '⛺ Living Room';
+    ui.btnScene.textContent = '🛏️ Bedroom';
     ui.btnRing.textContent = '🌙 Bedtime';
     ui.controlsStrip.innerHTML =
       'Click or drag bath toys into the tub • Pop floating bubbles 🫧 • Brush teeth at the mirror • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>';
+    return;
+  }
+
+  if (state.scene === 'bed') {
+    const b = state.bed;
+    const cozy = getBedCozyScore(b);
+    ui.cozyBar.style.width = `${cozy}%`;
+    ui.cozyText.textContent = `${cozy}% Cozy`;
+
+    const tidied = b.toys.filter((t) => t.tidied).length;
+    ui.pillFort.textContent = `🧸 Toys ${tidied}/${b.toys.length}`;
+    ui.pillFort.classList.toggle('done', tidied === b.toys.length);
+
+    ui.pillTable.textContent = b.backpackPacked ? '🎒 Backpack ✓' : '🎒 Pack Bag';
+    ui.pillTable.classList.toggle('done', b.backpackPacked);
+
+    ui.pillHw.textContent = b.storyRead ? '📖 Story ✓' : '📖 Pick Story';
+    ui.pillHw.classList.toggle('done', b.storyRead);
+
+    ui.btnScene.textContent = '⛺ Living Room';
+    ui.btnRing.textContent = '🌙 Lights Out';
+    ui.controlsStrip.innerHTML =
+      'Click or drag toys into the Toy Chest • Click the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
     return;
   }
 
@@ -606,6 +661,95 @@ ui.btnBrushClose.addEventListener('click', () => {
   state.paused = false;
 });
 
+// ---------- Bedroom Actions & Bedtime Story Picker ----------
+
+function tidyBedToy(toy) {
+  if (toy.tidied) return;
+  toy.tidied = true;
+  state.kid.carrying = null;
+  sfx.tidy();
+  spawnParticles(BED_ZONES.CHEST.x + 54, BED_ZONES.CHEST.y + 10, toy.color, 14, 'spark');
+  if (state.bed.toys.every((t) => t.tidied)) {
+    sfx.sparkle();
+    showToast('🧸 Floor is spotless! All toys are in the Toy Chest!', 3.0);
+  } else {
+    showToast(`Put ${toy.label} away in the Toy Chest!`);
+  }
+  updateHud();
+}
+
+function packBackpack() {
+  if (state.bed.backpackPacked) {
+    showToast('School backpack is already packed and ready for tomorrow! 🎒', 2.2);
+    return;
+  }
+  state.bed.backpackPacked = true;
+  sfx.correct();
+  spawnParticles(BED_ZONES.BACKPACK.x + 27, BED_ZONES.BACKPACK.y + 20, '#10b981', 16, 'spark');
+  showToast('🎒 Zip! Backpack packed and ready for school tomorrow!', 2.6);
+  updateHud();
+}
+
+function toggleStarLamp() {
+  state.bed.starLampOn = !state.bed.starLampOn;
+  sfx.lamp();
+  spawnParticles(331, 315, '#fde047', 16, 'spark');
+  showToast(
+    state.bed.starLampOn
+      ? '✨ Star Projector ON! Glowing stars across your bedroom!'
+      : 'Lights back on!',
+    2.4
+  );
+  updateHud();
+}
+
+function toggleInBed() {
+  state.bed.inBed = !state.bed.inBed;
+  sfx.poof();
+  if (state.bed.inBed) {
+    state.kid.x = 120;
+    state.kid.targetX = null;
+    showToast('🛏️ Tucked under the cozy quilt! Click anywhere to hop out.', 2.6);
+  } else {
+    showToast('Hopped out of bed!', 1.6);
+  }
+  updateHud();
+}
+
+function openStoryPicker() {
+  state.paused = true;
+  ui.storyBlurb.hidden = !state.bed.chosenStory;
+  if (state.bed.chosenStory) {
+    ui.storyBlurb.textContent = `📖 ${state.bed.chosenStory.blurb}`;
+  }
+  ui.storyChoices.replaceChildren();
+  BEDTIME_STORIES.forEach((story) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dad-btn';
+    btn.textContent = story.title;
+    btn.addEventListener('click', () => {
+      state.bed.chosenStory = story;
+      state.bed.storyRead = true;
+      sfx.sparkle();
+      ui.storyBlurb.textContent = `📖 ${story.blurb}`;
+      ui.storyBlurb.hidden = false;
+      updateHud();
+    });
+    ui.storyChoices.append(btn);
+  });
+  ui.storyModal.hidden = false;
+}
+
+ui.btnStoryClose.addEventListener('click', () => {
+  ui.storyModal.hidden = true;
+  state.paused = false;
+  if (state.bed.storyRead) {
+    spawnParticles(622, 260, '#fde047', 16, 'spark');
+    showToast(`📖 Great choice: ${state.bed.chosenStory.title}!`, 2.6);
+  }
+});
+
 // ---------- Parent Check-in (Dad in Living Room, Mom in Bath Time) ----------
 
 function openDadDialogue() {
@@ -623,6 +767,15 @@ function openDadDialogue() {
       : !b.handsWashed || !b.pajamasOn
         ? MOM_CHECKINS.almostDone
         : MOM_CHECKINS.allClean;
+  } else if (state.scene === 'bed') {
+    speaker = 'Parent';
+    const b = state.bed;
+    const messy = b.toys.some((t) => !t.tidied) || !b.backpackPacked;
+    scenario = messy
+      ? BEDROOM_CHECKINS.messyRoom
+      : !b.storyRead || !b.starLampOn
+        ? BEDROOM_CHECKINS.almostCozy
+        : BEDROOM_CHECKINS.allCozy;
   } else {
     const messLeft = state.tableMess.some((m) => !m.cleared);
     scenario = messLeft
@@ -697,6 +850,25 @@ function resolveDadChoice(effect) {
     sfx.sparkle();
     for (let i = 0; i < 10; i++) spawnFloatingBubble(state.bath);
     showToast('🫧 Victory Bubble Party! Pop as many as you want!', 2.6);
+  } else if (effect === 'tidyToy') {
+    const nextToy = state.bed.toys.find((t) => !t.tidied);
+    if (nextToy) tidyBedToy(nextToy);
+    showToast('“Nice job tidying up!”', 2.4);
+  } else if (effect === 'showStars') {
+    if (state.bed.starLampOn) {
+      if (state.mode === 'playing') state.timeLeft += 20;
+      sfx.sparkle();
+      showToast('“Whoa, those glowing stars are awesome! Extra 20 seconds!” (+0:20)', 2.8);
+    } else {
+      showToast('“Turn on the star lamp on your nightstand and show me!” ✨', 2.6);
+    }
+  } else if (effect === 'openStory') {
+    openStoryPicker();
+  } else if (effect === 'petOnBed') {
+    state.bed.petOnBed = true;
+    sfx.purr();
+    spawnParticles(180, 355, '#ff6b8b', 12, 'heart');
+    showToast(`“Of course! ${state.petPreset.name} can curl up right on the quilt!” 🐾`, 2.8);
   } else if (effect === 'finish') {
     finishAfternoon();
   }
@@ -711,7 +883,31 @@ function finishAfternoon() {
   ui.dadPopup.hidden = true;
   ui.hwModal.hidden = true;
   ui.brushModal.hidden = true;
+  ui.storyModal.hidden = true;
   sfx.bell();
+
+  if (state.scene === 'bed') {
+    const b = state.bed;
+    const tidied = b.toys.filter((t) => t.tidied).length;
+    const cozy = getBedCozyScore(b);
+    let rankTitle = '🌙 Cozy Night Owl';
+    if (tidied === b.toys.length && b.backpackPacked && b.storyRead && b.starLampOn) {
+      rankTitle = '👑 Starry Bedtime Champion!';
+    } else if (cozy >= 70) {
+      rankTitle = '✨ Super Cozy Bedroom Pro!';
+    }
+    ui.endTitle.textContent = rankTitle;
+    ui.endSubtitle.textContent =
+      'Sweet dreams! Here is how your bedtime routine went:';
+    ui.endStats.innerHTML = `
+      <div class="stat-card"><span>🧸 Floor Toys</span><strong>${tidied} / ${b.toys.length} (${cozy}% Cozy)</strong></div>
+      <div class="stat-card"><span>🎒 School Bag</span><strong>${b.backpackPacked ? 'Packed ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>📖 Bedtime Story</span><strong>${b.storyRead ? 'Read! ⭐' : 'Skipped'}</strong></div>
+      <div class="stat-card"><span>✨ Star Projector</span><strong>${b.starLampOn ? 'Glowing ✨' : 'Off'} • ${b.inBed ? 'Tucked In 🛏️' : 'Up'}</strong></div>
+    `;
+    ui.endModal.hidden = false;
+    return;
+  }
 
   if (state.scene === 'bath') {
     const b = state.bath;
@@ -783,6 +979,9 @@ function hitRect(px, py, r, pad = 6) {
 function findInteractableAt(x, y) {
   if (state.scene === 'bath') {
     return findBathInteractable(state, x, y);
+  }
+  if (state.scene === 'bed') {
+    return findBedInteractable(state, x, y);
   }
   // Dad when peeking
   if (state.dad.status === 'peeking' && hitRect(x, y, DAD_DOOR, 10)) {
@@ -886,6 +1085,22 @@ function executeTargetAction(target) {
     putOnPajamas();
   } else if (target.type === 'toilet') {
     usePrivacyToilet();
+  } else if (target.type === 'bedToy') {
+    if (!target.item.tidied) {
+      tidyBedToy(target.item);
+    }
+  } else if (target.type === 'chestDrop') {
+    if (state.kid.carrying?.kind === 'bedToy') {
+      tidyBedToy(state.kid.carrying.item);
+    }
+  } else if (target.type === 'packBackpack') {
+    packBackpack();
+  } else if (target.type === 'toggleLamp') {
+    toggleStarLamp();
+  } else if (target.type === 'openStory') {
+    openStoryPicker();
+  } else if (target.type === 'bedToggle') {
+    toggleInBed();
   }
 }
 
@@ -908,8 +1123,8 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Support direct drag-and-drop for fort pieces, table mess, & bath toys!
-  if (hit && (hit.type === 'fortPiece' || hit.type === 'mess' || hit.type === 'bathToy')) {
+  // Support direct drag-and-drop for fort pieces, table mess, bath toys, & bedroom toys!
+  if (hit && (hit.type === 'fortPiece' || hit.type === 'mess' || hit.type === 'bathToy' || hit.type === 'bedToy')) {
     state.pointer.dragging = {
       type: hit.type,
       item: hit.item,
@@ -926,6 +1141,9 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (state.scene === 'bath' && state.bath.inTub && (!hit || hit.type !== 'tubToggle')) {
     state.bath.inTub = false;
+  }
+  if (state.scene === 'bed' && state.bed.inBed && (!hit || hit.type !== 'bedToggle')) {
+    state.bed.inBed = false;
   }
   if (state.scene === 'bath' && state.bath.toiletBusyTimer > 0) return;
 
@@ -981,12 +1199,18 @@ window.addEventListener('pointerup', (e) => {
       placeBathToy(drag.item);
       return;
     }
+    if (drag.type === 'bedToy' && hitRect(pos.x, pos.y, BED_ZONES.CHEST, 35)) {
+      state.kid.targetX = BED_ZONES.CHEST.x + 54;
+      tidyBedToy(drag.item);
+      return;
+    }
   } else {
     // Treated as a click — walk over and pick up / tidy / splash!
     state.kid.inFort = false;
     state.bath.inTub = false;
+    state.bed.inBed = false;
     const walkX =
-      drag.type === 'fortPiece' || drag.type === 'bathToy'
+      drag.type === 'fortPiece' || drag.type === 'bathToy' || drag.type === 'bedToy'
         ? drag.item.x + drag.item.w / 2
         : drag.item.x;
     state.kid.targetX = Math.max(70, Math.min(W - 85, walkX));
@@ -2117,6 +2341,7 @@ function drawDad() {
   if (state.dad.slide <= 0.01) return;
   const x = 935 - state.dad.slide * 48;
   const y = 266;
+  const tone = state.parentTone || { skin: '#f1c27d', hair: '#4a2e1f' };
 
   ctx.save();
   ctx.translate(x, y);
@@ -2126,12 +2351,12 @@ function drawDad() {
   roundRect(-22, -4, 44, 72, 14);
   ctx.fill();
   // Head
-  ctx.fillStyle = '#f1c27d';
+  ctx.fillStyle = tone.skin;
   ctx.beginPath();
   ctx.arc(0, -24, 21, 0, Math.PI * 2);
   ctx.fill();
-  // Hair & beard
-  ctx.fillStyle = '#4a2e1f';
+  // Hair
+  ctx.fillStyle = tone.hair;
   ctx.beginPath();
   ctx.arc(0, -30, 21, Math.PI, 0);
   ctx.fill();
@@ -2187,6 +2412,8 @@ function drawParticlesAndOverlay() {
       drawFortPieceIcon(d.item, state.pointer.x - d.item.w / 2, state.pointer.y - d.item.h / 2);
     } else if (d.type === 'bathToy') {
       drawBathToyIcon(ctx, d.item, state.pointer.x - d.item.w / 2, state.pointer.y - d.item.h / 2);
+    } else if (d.type === 'bedToy') {
+      drawBedToyIcon(ctx, d.item, state.pointer.x - d.item.w / 2, state.pointer.y - d.item.h / 2);
     } else {
       drawMessIcon(d.item, state.pointer.x, state.pointer.y);
     }
@@ -2214,6 +2441,11 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   if (state.scene === 'bath') {
     drawBathScene(ctx, state, drawKid, drawPet);
+    drawParticlesAndOverlay();
+    return;
+  }
+  if (state.scene === 'bed') {
+    drawBedScene(ctx, state, drawKid, drawPet);
     drawParticlesAndOverlay();
     return;
   }
@@ -2288,7 +2520,8 @@ ui.btnFreePlay.addEventListener('click', () => {
 });
 
 ui.btnScene.addEventListener('click', () => {
-  state.scene = state.scene === 'fort' ? 'bath' : 'fort';
+  const order = ['fort', 'bath', 'bed'];
+  state.scene = order[(order.indexOf(state.scene) + 1) % order.length];
   sfx.sparkle();
   resetGame(state.mode === 'freeplay' ? 'freeplay' : 'playing');
   initPickers();

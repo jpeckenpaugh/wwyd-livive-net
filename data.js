@@ -81,6 +81,14 @@ export const PET_PRESETS = [
   { id: 'biscuit', name: 'Biscuit', type: 'dog', color: '#c08457', accent: '#fef3c7', label: 'Cozy Pup' },
 ];
 
+export const PARENT_TONES = [
+  { skin: '#fbd3b6', hair: '#6b4226' },
+  { skin: '#f1c27d', hair: '#4a2e1f' },
+  { skin: '#d89b68', hair: '#2c1b12' },
+  { skin: '#a86b3e', hair: '#1f1712' },
+  { skin: '#7c4a2d', hair: '#18181b' },
+];
+
 // Pieces the player gathers/drags around the room to build their Blanket Fort
 export const FORT_PIECES = [
   {
@@ -241,6 +249,7 @@ export const DAD_CHECKINS = {
 export const SCENES = [
   { id: 'fort', label: '⛺ Blanket Fort', room: 'Living Room' },
   { id: 'bath', label: '🛁 Bath Time', room: 'Bathroom' },
+  { id: 'bed', label: '🛏️ Bedroom', room: 'Bedtime' },
 ];
 
 export const BATH_TOYS = [
@@ -294,6 +303,58 @@ export const MOM_CHECKINS = {
     options: [
       { id: 'extraBubbles', label: 'Pop a few victory bubbles! 🫧', effect: 'bubbleParty' },
       { id: 'bedtime', label: 'Ready for bedtime! 🌙', effect: 'finish' },
+    ],
+  },
+};
+
+// ---------- Scene 3: Bedroom (Bedtime) ----------
+
+export const BEDROOM_TOYS = [
+  { id: 'ball', label: 'Soccer Ball', startX: 392, startY: 432, w: 34, h: 34, color: '#f8fafc' },
+  { id: 'robot', label: 'Mini Robot', startX: 525, startY: 426, w: 34, h: 40, color: '#38bdf8' },
+  { id: 'comic', label: 'Comic Book', startX: 646, startY: 434, w: 40, h: 30, color: '#f43f5e' },
+];
+
+export const BEDTIME_STORIES = [
+  {
+    id: 'spacecat',
+    title: '🚀 Captain Whiskers in Space',
+    blurb: 'A brave tabby cat builds a cardboard rocket, discovers a planet made of yarn, and naps on a warm moonbeam.',
+  },
+  {
+    id: 'dragon',
+    title: '🐉 The Dragon Who Sneezed Confetti',
+    blurb: 'Barnaby the little green dragon couldn’t breathe fire—only rainbow sparkles—and became the kingdom’s best party planner!',
+  },
+  {
+    id: 'treehouse',
+    title: '🌳 The Secret Treehouse Map',
+    blurb: 'Two friends follow glowing fireflies up an oak tree and find a library where every book whispers its own sound effects.',
+  },
+];
+
+export const BEDROOM_CHECKINS = {
+  messyRoom: {
+    line: 'Lights out soon! Can you toss those floor toys in the chest and pack your backpack for tomorrow?',
+    options: [
+      { id: 'tidyOne', label: 'On it! (Quick-stash 1 toy)', effect: 'tidyToy' },
+      { id: 'moreTime', label: 'Can I have 30 more seconds to read?', effect: 'time' },
+      { id: 'showStars', label: 'Wait—check out my star lamp! ✨', effect: 'showStars' },
+    ],
+  },
+  almostCozy: {
+    line: 'Your room is looking super tidy! Have you picked a bedtime story or turned on your star projector?',
+    options: [
+      { id: 'pickStory', label: 'Let’s pick a story right now! 📖', effect: 'openStory' },
+      { id: 'moreTime', label: 'Just 30 more seconds, please!', effect: 'time' },
+      { id: 'showStars', label: 'Look at the glowing stars! ✨', effect: 'showStars' },
+    ],
+  },
+  allCozy: {
+    line: 'Toys put away, backpack packed, and story read! Sweet dreams, superstar!',
+    options: [
+      { id: 'petOnBed', label: 'Can my pet sleep on the bed? 🐾', effect: 'petOnBed' },
+      { id: 'goodnight', label: 'Goodnight! 🌙', effect: 'finish' },
     ],
   },
 };

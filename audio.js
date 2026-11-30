@@ -123,6 +123,11 @@ class SoundFX {
     this._tone(420, 210, 0.25, 'sine', 0.1);
     this._tone(540, 760, 0.16, 'triangle', 0.09, 0.22);
   }
+
+  lamp() {
+    this._tone(392, 587.33, 0.14, 'sine', 0.11);
+    this._tone(783.99, 1046.5, 0.22, 'triangle', 0.08, 0.08);
+  }
 }
 
 export const sfx = new SoundFX();
