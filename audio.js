@@ -102,6 +102,27 @@ class SoundFX {
   step() {
     this._tone(140 + Math.random() * 35, 95, 0.04, 'sine', 0.045);
   }
+
+  bubble() {
+    const f = 480 + Math.random() * 320;
+    this._tone(f, f * 1.45, 0.09, 'sine', 0.11);
+  }
+
+  splash() {
+    this._tone(260, 140, 0.16, 'triangle', 0.13);
+    this._tone(520, 740, 0.12, 'sine', 0.09, 0.05);
+    this._tone(680, 960, 0.1, 'sine', 0.08, 0.11);
+  }
+
+  brush() {
+    this._tone(640, 820, 0.07, 'triangle', 0.09);
+    this._tone(820, 640, 0.07, 'triangle', 0.08, 0.07);
+  }
+
+  flush() {
+    this._tone(420, 210, 0.25, 'sine', 0.1);
+    this._tone(540, 760, 0.16, 'triangle', 0.09, 0.22);
+  }
 }
 
 export const sfx = new SoundFX();

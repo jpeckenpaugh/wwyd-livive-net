@@ -28,7 +28,8 @@
       </div>
 
       <div class="hud-right">
-        <button id="btn-ring" class="icon-btn" type="button" title="Finish early & ring dinner bell">🔔 Dinner</button>
+        <button id="btn-scene" class="icon-btn" type="button" title="Switch scene">🛁 Bath Time</button>
+        <button id="btn-ring" class="icon-btn" type="button" title="Finish early">🔔 Finish</button>
         <button id="btn-sound" class="icon-btn" type="button" aria-label="Mute sound">🔊</button>
         <button id="btn-restart" class="icon-btn" type="button" title="Customize or restart">⚙️</button>
       </div>
@@ -49,10 +50,14 @@
       <div id="modal-title" class="modal-backdrop">
         <div class="modal-card">
           <h1>⛺ What Would You Do?</h1>
-          <p>
-            Build the ultimate living-room blanket fort, tidy your art supplies, and knock out 3 quick
-            homework puzzles before Dad rings the dinner bell!
+          <p id="title-desc">
+            Pick a scene! Build a blanket fort before dinner, or get squeaky clean for bedtime in Bath Time.
           </p>
+
+          <div class="picker-group">
+            <span class="picker-label">Choose a scene:</span>
+            <div id="scene-picker" class="picker-row"></div>
+          </div>
 
           <div class="picker-group">
             <span class="picker-label">Choose your kid:</span>
@@ -65,7 +70,7 @@
           </div>
 
           <div class="btn-row">
-            <button id="btn-start" class="primary-btn" type="button">Play Before Dinner ⏰</button>
+            <button id="btn-start" class="primary-btn" type="button">Play Timed Mode ⏰</button>
             <button id="btn-freeplay" class="secondary-btn" type="button">Chill Free Play ☀️</button>
           </div>
         </div>
@@ -88,6 +93,21 @@
         </div>
       </div>
 
+      <!-- Brush Teeth Mini-Game Modal (Bath Time) -->
+      <div id="modal-brush" class="modal-backdrop" hidden>
+        <div class="modal-card brush-card">
+          <div class="hw-meta">
+            <span>🪥 Minty Brush Time!</span>
+            <span id="brush-progress">0 / 6 Sparkly</span>
+          </div>
+          <p class="hw-prompt">Tap or swipe the fuzzy spots to scrub every tooth minty-clean!</p>
+          <div id="teeth-grid" class="teeth-grid" aria-label="Teeth to brush"></div>
+          <div class="btn-row">
+            <button id="btn-brush-close" class="icon-btn" type="button">Back to Bathroom</button>
+          </div>
+        </div>
+      </div>
+
       <!-- End-of-Afternoon Report Card -->
       <div id="modal-end" class="modal-backdrop" hidden>
         <div class="modal-card">
@@ -102,7 +122,7 @@
       </div>
     </div>
 
-    <p class="controls-strip">
+    <p id="controls-strip" class="controls-strip">
       Click or drag fort pieces &amp; art supplies • Click the cookie jar 🍪 for speed zoomies • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>, interact with <strong>Space</strong>
     </p>
   </div>

@@ -235,3 +235,65 @@ export const DAD_CHECKINS = {
     ],
   },
 };
+
+// ---------- Scene 2: Bath Time ----------
+
+export const SCENES = [
+  { id: 'fort', label: '⛺ Blanket Fort', room: 'Living Room' },
+  { id: 'bath', label: '🛁 Bath Time', room: 'Bathroom' },
+];
+
+export const BATH_TOYS = [
+  {
+    id: 'ducky',
+    label: 'Rubber Ducky',
+    startX: 112,
+    startY: 222,
+    w: 40,
+    h: 34,
+    color: '#facc15',
+  },
+  {
+    id: 'boat',
+    label: 'Toy Sailboat',
+    startX: 162,
+    startY: 218,
+    w: 44,
+    h: 36,
+    color: '#ef4444',
+  },
+  {
+    id: 'soap',
+    label: 'Mega Bubbles',
+    startX: 432,
+    startY: 318,
+    w: 34,
+    h: 38,
+    color: '#38bdf8',
+  },
+];
+
+export const MOM_CHECKINS = {
+  needsBath: {
+    line: 'Bedtime is coming up! Ready to hop into the bubble bath and brush those teeth?',
+    options: [
+      { id: 'moreTime', label: 'Can I have 30 more seconds for bubbles?', effect: 'time' },
+      { id: 'brushNow', label: 'Let me brush my teeth right now! 🪥', effect: 'openBrush' },
+      { id: 'showBubbles', label: 'Look at all the bath toys I set up!', effect: 'showBath' },
+    ],
+  },
+  almostDone: {
+    line: 'Ooh, it smells minty-fresh in here! Don’t forget to wash hands and grab your cozy pajamas!',
+    options: [
+      { id: 'moreTime', label: 'Just 30 more seconds, Mom!', effect: 'time' },
+      { id: 'showBubbles', label: 'Check out my bubble beard! 🫧', effect: 'showBath' },
+    ],
+  },
+  allClean: {
+    line: 'Squeaky clean, teeth sparkling, AND cozy pajamas on?! Story time is going to be awesome!',
+    options: [
+      { id: 'extraBubbles', label: 'Pop a few victory bubbles! 🫧', effect: 'bubbleParty' },
+      { id: 'bedtime', label: 'Ready for bedtime! 🌙', effect: 'finish' },
+    ],
+  },
+};
