@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>What Would You Do?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="hud-left">
+        <span class="brand">⛺ What Would You Do?</span>
+        <span id="hud-timer" class="timer-badge">⏰ 2:30</span>
+        <div class="cozy-meter" title="Fort Cozy Meter">
+          <div class="cozy-track"><div id="hud-cozy-bar" class="cozy-fill"></div></div>
+          <span id="hud-cozy-text">0% Cozy</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <span id="pill-fort" class="pill">⛺ Fort 0/6</span>
+        <span id="pill-table" class="pill">🖍️ Table 0/3</span>
+        <span id="pill-hw" class="pill">📘 Homework 0/3</span>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-ring" class="icon-btn" type="button" title="Finish early & ring dinner bell">🔔 Dinner</button>
+        <button id="btn-sound" class="icon-btn" type="button" aria-label="Mute sound">🔊</button>
+        <button id="btn-restart" class="icon-btn" type="button" title="Customize or restart">⚙️</button>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="stage" width="960" height="540"></canvas>
+
+      <div id="toast" class="toast" aria-live="polite"></div>
+
+      <!-- Dad Peek-in Speech Bubble -->
+      <div id="dad-popup" class="dad-popup" hidden>
+        <p id="dad-line"></p>
+        <div id="dad-options" class="dad-options"></div>
+      </div>
+
+      <!-- Title / Quick Customize Overlay -->
+      <div id="modal-title" class="modal-backdrop">
+        <div class="modal-card">
+          <h1>⛺ What Would You Do?</h1>
+          <p>
+            Build the ultimate living-room blanket fort, tidy your art supplies, and knock out 3 quick
+            homework puzzles before Dad rings the dinner bell!
+          </p>
+
+          <div class="picker-group">
+            <span class="picker-label">Choose your kid:</span>
+            <div id="kid-picker" class="picker-row"></div>
+          </div>
+
+          <div class="picker-group">
+            <span class="picker-label">Choose your pet buddy:</span>
+            <div id="pet-picker" class="picker-row"></div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-start" class="primary-btn" type="button">Play Before Dinner ⏰</button>
+            <button id="btn-freeplay" class="secondary-btn" type="button">Chill Free Play ☀️</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Homework Mini-Puzzle Modal -->
+      <div id="modal-hw" class="modal-backdrop" hidden>
+        <div class="modal-card">
+          <div class="hw-meta">
+            <span id="hw-subject">Math Puzzle</span>
+            <span id="hw-progress">Question 1 of 3</span>
+          </div>
+          <p id="hw-prompt" class="hw-prompt"></p>
+          <div id="hw-choices" class="hw-choices"></div>
+          <p id="hw-hint-text" class="hw-hint" hidden></p>
+          <div class="btn-row">
+            <button id="btn-hw-hint" class="secondary-btn" type="button">💡 Ask for a Hint</button>
+            <button id="btn-hw-close" class="icon-btn" type="button">Back to Room</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- End-of-Afternoon Report Card -->
+      <div id="modal-end" class="modal-backdrop" hidden>
+        <div class="modal-card">
+          <h2 id="end-title">🏰 Grand Blanket Fort Architect!</h2>
+          <p id="end-subtitle"></p>
+          <div id="end-stats" class="stats-grid"></div>
+          <div class="btn-row">
+            <button id="btn-end-free" class="primary-btn" type="button">Keep Playing in Fort ⛺</button>
+            <button id="btn-end-again" class="secondary-btn" type="button">Play Another Afternoon 🔄</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="controls-strip">
+      Click or drag fort pieces &amp; art supplies • Click the cookie jar 🍪 for speed zoomies • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>, interact with <strong>Space</strong>
+    </p>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>

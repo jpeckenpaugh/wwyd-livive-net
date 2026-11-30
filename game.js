@@ -1,0 +1,1890 @@
+import { sfx } from './audio.js';
+import {
+  KID_PRESETS,
+  PET_PRESETS,
+  FORT_PIECES,
+  TABLE_MESS,
+  HOMEWORK_QUESTIONS,
+  DAD_CHECKINS,
+} from './data.js';
+
+const W = 960;
+const H = 540;
+const FLOOR_Y = 442;
+const TOTAL_TIME = 150; // 2m 30s cozy afternoon before dinner bell
+
+// Zones in logical canvas coordinates
+const FORT_ZONE = { x: 225, y: 245, w: 230, h: 205 };
+const ART_BIN = { x: 584, y: 382, w: 62, h: 58 };
+const TABLE_RECT = { x: 668, y: 348, w: 178, h: 96 };
+const HOMEWORK_SPOT = { x: 682, y: 334, w: 42, h: 26 };
+const COOKIE_JAR = { x: 874, y: 280, w: 46, h: 52 };
+const DAD_DOOR = { x: 855, y: 120, w: 86, h: 224 };
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+
+// UI elements
+const ui = {
+  timer: document.getElementById('hud-timer'),
+  cozyBar: document.getElementById('hud-cozy-bar'),
+  cozyText: document.getElementById('hud-cozy-text'),
+  pillFort: document.getElementById('pill-fort'),
+  pillTable: document.getElementById('pill-table'),
+  pillHw: document.getElementById('pill-hw'),
+  toast: document.getElementById('toast'),
+  btnSound: document.getElementById('btn-sound'),
+  btnRing: document.getElementById('btn-ring'),
+  btnRestart: document.getElementById('btn-restart'),
+  // Title modal
+  titleModal: document.getElementById('modal-title'),
+  kidPicker: document.getElementById('kid-picker'),
+  petPicker: document.getElementById('pet-picker'),
+  btnStart: document.getElementById('btn-start'),
+  btnFreePlay: document.getElementById('btn-freeplay'),
+  // Homework modal
+  hwModal: document.getElementById('modal-hw'),
+  hwProgress: document.getElementById('hw-progress'),
+  hwSubject: document.getElementById('hw-subject'),
+  hwPrompt: document.getElementById('hw-prompt'),
+  hwChoices: document.getElementById('hw-choices'),
+  hwHintText: document.getElementById('hw-hint-text'),
+  btnHwHint: document.getElementById('btn-hw-hint'),
+  btnHwClose: document.getElementById('btn-hw-close'),
+  // Dad speech bubble
+  dadPopup: document.getElementById('dad-popup'),
+  dadLine: document.getElementById('dad-line'),
+  dadOptions: document.getElementById('dad-options'),
+  // End report modal
+  endModal: document.getElementById('modal-end'),
+  endTitle: document.getElementById('end-title'),
+  endSubtitle: document.getElementById('end-subtitle'),
+  endStats: document.getElementById('end-stats'),
+  btnEndFree: document.getElementById('btn-end-free'),
+  btnEndAgain: document.getElementById('btn-end-again'),
+};
+
+const state = {
+  mode: 'title', // 'title' | 'playing' | 'freeplay' | 'ended'
+  paused: false,
+  timeLeft: TOTAL_TIME,
+  elapsed: 0,
+  kidPreset: KID_PRESETS[0],
+  petPreset: PET_PRESETS[0],
+  kid: {
+    x: 340,
+    y: FLOOR_Y,
+    targetX: null,
+    facing: 1,
+    walkPhase: 0,
+    stepTimer: 0,
+    carrying: null, // { kind: 'fort'|'mess', item }
+    inFort: false,
+    boostTimer: 0,
+    pendingAction: null,
+  },
+  pet: {
+    x: 420,
+    y: FLOOR_Y + 8,
+    targetX: 480,
+    facing: 1,
+    walkPhase: 0,
+    waitTimer: 2,
+    happyCount: 0,
+    inFort: false,
+    heartTimer: 0,
+  },
+  dad: {
+    status: 'away', // 'away' | 'warning' | 'peeking' | 'leaving'
+    timer: 26, // seconds until first peek
+    slide: 0, // 0..1 animation
+    dialogueOpen: false,
+    impressed: false,
+    visits: 0,
+  },
+  fortPieces: [],
+  tableMess: [],
+  homework: {
+    questions: [],
+    solved: 0,
+    total: 3,
+    done: false,
+    currentIdx: 0,
+  },
+  cookiesEaten: 0,
+  cookieCooldown: 0,
+  particles: [],
+  clouds: [
+    { x: 265, y: 92, s: 0.9, v: 6 },
+    { x: 375, y: 118, s: 0.7, v: 4.5 },
+  ],
+  keys: { left: false, right: false },
+  pointer: { x: -100, y: -100, dragging: null, down: false },
+  hoverLabel: '',
+  toastTimer: 0,
+  lightsFlicker: 0,
+};
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function showToast(text, duration = 2.6) {
+  ui.toast.textContent = text;
+  ui.toast.classList.add('visible');
+  state.toastTimer = duration;
+}
+
+function spawnParticles(x, y, color, count = 12, kind = 'spark') {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 120;
+    state.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 55,
+      life: 0.55 + Math.random() * 0.45,
+      maxLife: 1,
+      size: kind === 'heart' ? 10 : 4 + Math.random() * 5,
+      color,
+      kind,
+    });
+  }
+}
+
+function resetGame(mode = 'playing') {
+  state.mode = mode;
+  state.paused = false;
+  state.timeLeft = TOTAL_TIME;
+  state.elapsed = 0;
+
+  state.kid = {
+    x: 340,
+    y: FLOOR_Y,
+    targetX: null,
+    facing: 1,
+    walkPhase: 0,
+    stepTimer: 0,
+    carrying: null,
+    inFort: false,
+    boostTimer: 0,
+    pendingAction: null,
+  };
+
+  state.pet = {
+    x: 470,
+    y: FLOOR_Y + 10,
+    targetX: 520,
+    facing: 1,
+    walkPhase: 0,
+    waitTimer: 1.5,
+    happyCount: 0,
+    inFort: false,
+    heartTimer: 0,
+  };
+
+  state.dad = {
+    status: 'away',
+    timer: mode === 'freeplay' ? 9999 : 28,
+    slide: 0,
+    dialogueOpen: false,
+    impressed: false,
+    visits: 0,
+  };
+
+  state.fortPieces = FORT_PIECES.map((p) => ({
+    ...p,
+    x: p.startX,
+    y: p.startY,
+    placed: false,
+    bounce: 0,
+  }));
+
+  state.tableMess = TABLE_MESS.map((m) => ({
+    ...m,
+    cleared: false,
+    flying: null,
+  }));
+
+  state.homework = {
+    questions: shuffle(HOMEWORK_QUESTIONS).slice(0, 3),
+    solved: 0,
+    total: 3,
+    done: false,
+    currentIdx: 0,
+  };
+
+  state.cookiesEaten = 0;
+  state.cookieCooldown = 0;
+  state.particles = [];
+  state.pointer.dragging = null;
+
+  ui.titleModal.hidden = true;
+  ui.hwModal.hidden = true;
+  ui.dadPopup.hidden = true;
+  ui.endModal.hidden = true;
+
+  updateHud();
+  showToast(
+    mode === 'freeplay'
+      ? 'Free Play! Build your fort, pet your buddy, and hang out.'
+      : 'Build your Blanket Fort, clear the table & finish homework before dinner!',
+    3.6
+  );
+}
+
+function getCozyScore() {
+  let score = 0;
+  for (const p of state.fortPieces) {
+    if (p.placed) score += p.cozy;
+  }
+  if (state.pet.inFort) score = Math.min(100, score + 10);
+  return Math.min(100, score);
+}
+
+function getPlacedFortCount() {
+  return state.fortPieces.filter((p) => p.placed).length;
+}
+
+function getClearedMessCount() {
+  return state.tableMess.filter((m) => m.cleared).length;
+}
+
+function updateHud() {
+  if (state.mode === 'freeplay') {
+    ui.timer.textContent = '☀️ Free Play';
+  } else {
+    const mins = Math.floor(Math.max(0, state.timeLeft) / 60);
+    const secs = Math.floor(Math.max(0, state.timeLeft) % 60);
+    ui.timer.textContent = `⏰ ${mins}:${String(secs).padStart(2, '0')}`;
+    ui.timer.classList.toggle('urgent', state.timeLeft <= 25 && state.mode === 'playing');
+  }
+
+  const cozy = getCozyScore();
+  ui.cozyBar.style.width = `${cozy}%`;
+  ui.cozyText.textContent = `${cozy}% Cozy`;
+
+  const fortDone = getPlacedFortCount();
+  const messDone = getClearedMessCount();
+  const hwDone = state.homework.solved;
+
+  ui.pillFort.textContent = `⛺ Fort ${fortDone}/${state.fortPieces.length}`;
+  ui.pillFort.classList.toggle('done', fortDone === state.fortPieces.length);
+
+  ui.pillTable.textContent = `🖍️ Table ${messDone}/${state.tableMess.length}`;
+  ui.pillTable.classList.toggle('done', messDone === state.tableMess.length);
+
+  ui.pillHw.textContent = `📘 Homework ${hwDone}/${state.homework.total}`;
+  ui.pillHw.classList.toggle('done', state.homework.done);
+}
+
+// ---------- Actions ----------
+
+function placeFortPiece(piece) {
+  if (piece.placed) return;
+  piece.placed = true;
+  piece.bounce = 1;
+  state.kid.carrying = null;
+  sfx.poof();
+  spawnParticles(FORT_ZONE.x + FORT_ZONE.w / 2, FORT_ZONE.y + FORT_ZONE.h / 2, piece.color, 18, 'spark');
+  if (getPlacedFortCount() === state.fortPieces.length) {
+    sfx.sparkle();
+    showToast('✨ ULTIMATE BLANKET FORT COMPLETE! Click the fort to hang out inside!', 3.8);
+  } else {
+    showToast(`Added ${piece.label} to Fort HQ! (+${piece.cozy}% Cozy)`);
+  }
+  updateHud();
+}
+
+function clearMessItem(item) {
+  if (item.cleared) return;
+  item.cleared = true;
+  state.kid.carrying = null;
+  sfx.tidy();
+  spawnParticles(ART_BIN.x + ART_BIN.w / 2, ART_BIN.y + 10, item.color, 14, 'spark');
+  if (getClearedMessCount() === state.tableMess.length) {
+    sfx.sparkle();
+    showToast('🍽️ Dinner table is spotless! Plates are ready!', 3.0);
+  } else {
+    showToast(`Stashed ${item.label} in the Art Bin!`);
+  }
+  updateHud();
+}
+
+function petThePet() {
+  state.pet.happyCount++;
+  state.pet.heartTimer = 1.6;
+  sfx.purr();
+  spawnParticles(state.pet.x, state.pet.y - 24, '#ff6b8b', 8, 'heart');
+  const lines = [
+    `${state.petPreset.name} purrs happily!`,
+    `${state.petPreset.name} loves belly rubs!`,
+    `${state.petPreset.name} wants to nap in your fort!`,
+  ];
+  showToast(lines[state.pet.happyCount % lines.length], 2.0);
+}
+
+function sneakCookie() {
+  if (state.cookieCooldown > 0) {
+    showToast('Wait a sec before grabbing another cookie! 🍪', 1.8);
+    return;
+  }
+  state.cookiesEaten++;
+  state.cookieCooldown = 14;
+  state.kid.boostTimer = 9;
+  sfx.crunch();
+  spawnParticles(COOKIE_JAR.x + 20, COOKIE_JAR.y + 15, '#d97706', 14, 'spark');
+  showToast('🍪 Cookie Zoomies! Super speed for 9 seconds!', 2.4);
+}
+
+function toggleHideInFort() {
+  if (getPlacedFortCount() < 2) {
+    showToast('Add at least 2 pieces to build your fort first!', 2.2);
+    return;
+  }
+  state.kid.inFort = !state.kid.inFort;
+  sfx.poof();
+  if (state.kid.inFort) {
+    state.kid.x = FORT_ZONE.x + FORT_ZONE.w * 0.45;
+    state.kid.targetX = null;
+    showToast('Cozy inside Fort HQ! Click anywhere to come back out.', 2.6);
+  } else {
+    showToast('Back out into the living room!', 1.6);
+  }
+}
+
+// ---------- Homework Modal ----------
+
+function openHomework() {
+  if (state.homework.done) {
+    showToast('Homework is already 100% finished! 🎉', 2.2);
+    return;
+  }
+  state.paused = true;
+  renderHomeworkQuestion();
+  ui.hwModal.hidden = false;
+}
+
+function renderHomeworkQuestion() {
+  const hw = state.homework;
+  const q = hw.questions[hw.currentIdx];
+  ui.hwProgress.textContent = `Question ${hw.currentIdx + 1} of ${hw.total}`;
+  ui.hwSubject.textContent = q.subject;
+  ui.hwPrompt.textContent = q.prompt;
+  ui.hwHintText.textContent = '';
+  ui.hwHintText.hidden = true;
+  ui.hwChoices.replaceChildren();
+
+  q.choices.forEach((choiceText, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'choice-btn';
+    btn.textContent = choiceText;
+    btn.addEventListener('click', () => {
+      if (idx === q.answer) {
+        sfx.correct();
+        btn.classList.add('correct');
+        hw.solved++;
+        hw.currentIdx++;
+        updateHud();
+        if (hw.solved >= hw.total) {
+          hw.done = true;
+          updateHud();
+          setTimeout(() => {
+            ui.hwModal.hidden = true;
+            state.paused = false;
+            sfx.sparkle();
+            spawnParticles(HOMEWORK_SPOT.x + 20, HOMEWORK_SPOT.y, '#38bdf8', 20, 'spark');
+            showToast('📘 Homework finished! Gold star earned! ⭐', 3.2);
+          }, 520);
+        } else {
+          setTimeout(() => renderHomeworkQuestion(), 520);
+        }
+      } else {
+        sfx.oops();
+        btn.classList.add('wrong');
+        btn.disabled = true;
+      }
+    });
+    ui.hwChoices.append(btn);
+  });
+}
+
+ui.btnHwHint.addEventListener('click', () => {
+  const q = state.homework.questions[state.homework.currentIdx];
+  ui.hwHintText.textContent = `💡 Hint: ${q.hint}`;
+  ui.hwHintText.hidden = false;
+  sfx.pickup();
+});
+
+ui.btnHwClose.addEventListener('click', () => {
+  ui.hwModal.hidden = true;
+  state.paused = false;
+});
+
+// ---------- Dad Check-in ----------
+
+function openDadDialogue() {
+  if (state.dad.dialogueOpen) return;
+  state.dad.dialogueOpen = true;
+  state.paused = true;
+
+  const messLeft = state.tableMess.some((m) => !m.cleared);
+  const scenario = messLeft
+    ? DAD_CHECKINS.messyTable
+    : !state.homework.done
+      ? DAD_CHECKINS.cleanTableNoHw
+      : DAD_CHECKINS.allGood;
+
+  ui.dadLine.textContent = `Dad: “${scenario.line}”`;
+  ui.dadOptions.replaceChildren();
+
+  scenario.options.forEach((opt) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dad-btn';
+    btn.textContent = opt.label;
+    btn.addEventListener('click', () => resolveDadChoice(opt.effect));
+    ui.dadOptions.append(btn);
+  });
+
+  ui.dadPopup.hidden = false;
+}
+
+function resolveDadChoice(effect) {
+  ui.dadPopup.hidden = true;
+  state.dad.dialogueOpen = false;
+  state.paused = false;
+  state.dad.status = 'leaving';
+
+  if (effect === 'stash') {
+    const nextMess = state.tableMess.find((m) => !m.cleared);
+    if (nextMess) clearMessItem(nextMess);
+    showToast('Dad: “Awesome, thanks kiddo!”', 2.4);
+  } else if (effect === 'time') {
+    if (state.mode === 'playing') state.timeLeft += 30;
+    sfx.correct();
+    updateHud();
+    showToast('Dad: “Alright, 30 extra seconds! Dinner is simmering.” (+0:30)', 2.8);
+  } else if (effect === 'showFort') {
+    const placed = getPlacedFortCount();
+    if (placed >= 3) {
+      state.dad.impressed = true;
+      if (state.mode === 'playing') state.timeLeft += 20;
+      sfx.sparkle();
+      spawnParticles(FORT_ZONE.x + FORT_ZONE.w / 2, FORT_ZONE.y + 40, '#ffd166', 20, 'spark');
+      showToast('Dad: “Whoa, that fort is epic! Take an extra 20 seconds!”', 3.0);
+    } else {
+      sfx.pickup();
+      showToast('Dad: “Looking promising! Add a few more pieces and show me later!”', 2.6);
+    }
+  } else if (effect === 'openHw') {
+    openHomework();
+  } else if (effect === 'cookie') {
+    state.kid.boostTimer = 12;
+    state.cookiesEaten++;
+    sfx.crunch();
+    showToast('Dad tossed you a warm cookie! 🍪 Super speed!', 2.6);
+  }
+}
+
+// ---------- End of Afternoon Report ----------
+
+function finishAfternoon() {
+  if (state.mode === 'ended') return;
+  state.mode = 'ended';
+  state.paused = true;
+  ui.dadPopup.hidden = true;
+  ui.hwModal.hidden = true;
+  sfx.bell();
+
+  const fortCount = getPlacedFortCount();
+  const messCount = getClearedMessCount();
+  const cozy = getCozyScore();
+
+  let rankTitle = 'Cozy Blanket Hideout';
+  if (fortCount === state.fortPieces.length && messCount === state.tableMess.length && state.homework.done) {
+    rankTitle = '👑 Legendary After-School Master!';
+  } else if (fortCount >= 5) {
+    rankTitle = '🏰 Grand Blanket Fort Architect!';
+  } else if (messCount === state.tableMess.length && state.homework.done) {
+    rankTitle = '⭐ Super Responsible Kid!';
+  } else if (fortCount >= 3) {
+    rankTitle = '⛺ Cozy Fort Builder!';
+  }
+
+  ui.endTitle.textContent = rankTitle;
+  ui.endSubtitle.textContent =
+    'Ding-ding! Dinner is on the table! Here is how your afternoon turned out:';
+
+  ui.endStats.innerHTML = `
+    <div class="stat-card"><span>⛺ Fort Built</span><strong>${fortCount} / ${state.fortPieces.length} (${cozy}% Cozy)</strong></div>
+    <div class="stat-card"><span>🍽️ Table Cleared</span><strong>${messCount} / ${state.tableMess.length}</strong></div>
+    <div class="stat-card"><span>📘 Homework</span><strong>${state.homework.done ? 'Finished! ⭐' : `${state.homework.solved} / ${state.homework.total}`}</strong></div>
+    <div class="stat-card"><span>🐾 ${state.petPreset.name} Pets</span><strong>${state.pet.happyCount} pets • ${state.cookiesEaten} 🍪</strong></div>
+  `;
+
+  ui.endModal.hidden = false;
+}
+
+// ---------- Hit Testing & Input ----------
+
+function canvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * W,
+    y: ((e.clientY - rect.top) / rect.height) * H,
+  };
+}
+
+function hitRect(px, py, r, pad = 6) {
+  return px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+}
+
+function findInteractableAt(x, y) {
+  // Dad when peeking
+  if (state.dad.status === 'peeking' && hitRect(x, y, DAD_DOOR, 10)) {
+    return { type: 'dad', label: 'Talk to Dad 👋', walkX: 790 };
+  }
+  // Unplaced fort pieces
+  for (let i = state.fortPieces.length - 1; i >= 0; i--) {
+    const p = state.fortPieces[i];
+    if (!p.placed && hitRect(x, y, p, 10)) {
+      return { type: 'fortPiece', item: p, label: `Grab ${p.label}`, walkX: p.x + p.w / 2 };
+    }
+  }
+  // Table mess
+  for (let i = state.tableMess.length - 1; i >= 0; i--) {
+    const m = state.tableMess[i];
+    if (!m.cleared && hitRect(x, y, { x: m.x - 18, y: m.y - 18, w: 36, h: 36 }, 8)) {
+      return { type: 'mess', item: m, label: `Tidy ${m.label}`, walkX: m.x };
+    }
+  }
+  // Homework notebook
+  if (hitRect(x, y, HOMEWORK_SPOT, 12)) {
+    return {
+      type: 'homework',
+      label: state.homework.done ? 'Homework Done ⭐' : 'Do Homework 📘',
+      walkX: HOMEWORK_SPOT.x + 20,
+    };
+  }
+  // Pet
+  if (Math.hypot(x - state.pet.x, y - (state.pet.y - 16)) < 36) {
+    return { type: 'pet', label: `Pet ${state.petPreset.name} 🐾`, walkX: state.pet.x };
+  }
+  // Cookie jar
+  if (hitRect(x, y, COOKIE_JAR, 10)) {
+    return { type: 'cookie', label: 'Sneak a Cookie 🍪', walkX: 840 };
+  }
+  // Art bin (when carrying mess)
+  if (state.kid.carrying?.kind === 'mess' && hitRect(x, y, ART_BIN, 14)) {
+    return { type: 'artBin', label: 'Drop in Art Bin', walkX: ART_BIN.x + 30 };
+  }
+  // Fort zone
+  if (hitRect(x, y, FORT_ZONE, 8)) {
+    if (state.kid.carrying?.kind === 'fort') {
+      return { type: 'fortDrop', label: `Add ${state.kid.carrying.item.label} to Fort!`, walkX: FORT_ZONE.x + 115 };
+    }
+    if (getPlacedFortCount() >= 2) {
+      return {
+        type: 'fortToggle',
+        label: state.kid.inFort ? 'Come out of Fort' : 'Hang out in Fort HQ ✨',
+        walkX: FORT_ZONE.x + 115,
+      };
+    }
+  }
+  return null;
+}
+
+function executeTargetAction(target) {
+  if (!target) return;
+  if (target.type === 'dad') {
+    openDadDialogue();
+  } else if (target.type === 'fortPiece') {
+    if (!target.item.placed) {
+      state.kid.carrying = { kind: 'fort', item: target.item };
+      sfx.pickup();
+      showToast(`Carrying ${target.item.label}! Click the Fort to place it.`, 2.4);
+    }
+  } else if (target.type === 'fortDrop') {
+    if (state.kid.carrying?.kind === 'fort') {
+      placeFortPiece(state.kid.carrying.item);
+    }
+  } else if (target.type === 'mess') {
+    if (!target.item.cleared) {
+      clearMessItem(target.item);
+    }
+  } else if (target.type === 'artBin') {
+    if (state.kid.carrying?.kind === 'mess') {
+      clearMessItem(state.kid.carrying.item);
+    }
+  } else if (target.type === 'homework') {
+    openHomework();
+  } else if (target.type === 'pet') {
+    petThePet();
+  } else if (target.type === 'cookie') {
+    sneakCookie();
+  } else if (target.type === 'fortToggle') {
+    toggleHideInFort();
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (state.mode === 'title' || state.paused) return;
+  const pos = canvasCoords(e);
+  state.pointer.x = pos.x;
+  state.pointer.y = pos.y;
+  state.pointer.down = true;
+
+  const hit = findInteractableAt(pos.x, pos.y);
+
+  // Support direct drag-and-drop for fort pieces & table mess!
+  if (hit && (hit.type === 'fortPiece' || hit.type === 'mess')) {
+    state.pointer.dragging = {
+      type: hit.type,
+      item: hit.item,
+      startX: pos.x,
+      startY: pos.y,
+      moved: false,
+    };
+    sfx.pickup();
+    return;
+  }
+
+  if (state.kid.inFort && (!hit || hit.type !== 'fortToggle')) {
+    state.kid.inFort = false;
+  }
+
+  if (hit) {
+    state.kid.targetX = Math.max(70, Math.min(W - 85, hit.walkX));
+    state.kid.pendingAction = hit;
+  } else {
+    // Walk to clicked floor position
+    state.kid.targetX = Math.max(70, Math.min(W - 85, pos.x));
+    state.kid.pendingAction = null;
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  const pos = canvasCoords(e);
+  state.pointer.x = pos.x;
+  state.pointer.y = pos.y;
+
+  if (state.pointer.dragging) {
+    if (Math.hypot(pos.x - state.pointer.dragging.startX, pos.y - state.pointer.dragging.startY) > 10) {
+      state.pointer.dragging.moved = true;
+    }
+    return;
+  }
+
+  if (state.mode !== 'title' && !state.paused) {
+    const hit = findInteractableAt(pos.x, pos.y);
+    state.hoverLabel = hit ? hit.label : '';
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!state.pointer.dragging) return;
+  const drag = state.pointer.dragging;
+  state.pointer.dragging = null;
+  state.pointer.down = false;
+  const pos = canvasCoords(e);
+
+  if (drag.moved) {
+    if (drag.type === 'fortPiece' && hitRect(pos.x, pos.y, FORT_ZONE, 30)) {
+      state.kid.targetX = FORT_ZONE.x + 115;
+      placeFortPiece(drag.item);
+      return;
+    }
+    if (drag.type === 'mess' && hitRect(pos.x, pos.y, ART_BIN, 35)) {
+      state.kid.targetX = ART_BIN.x + 30;
+      clearMessItem(drag.item);
+      return;
+    }
+  } else {
+    // Treated as a click — walk over and pick up / tidy!
+    state.kid.inFort = false;
+    const walkX = drag.type === 'fortPiece' ? drag.item.x + drag.item.w / 2 : drag.item.x;
+    state.kid.targetX = Math.max(70, Math.min(W - 85, walkX));
+    state.kid.pendingAction = { type: drag.type, item: drag.item };
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (state.mode === 'title' || state.paused) return;
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+    state.keys.left = true;
+    state.kid.targetX = null;
+    state.kid.pendingAction = null;
+    state.kid.inFort = false;
+  }
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+    state.keys.right = true;
+    state.kid.targetX = null;
+    state.kid.pendingAction = null;
+    state.kid.inFort = false;
+  }
+  if (e.key === ' ' || e.key === 'e' || e.key === 'E') {
+    e.preventDefault();
+    interactNearest();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') state.keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') state.keys.right = false;
+});
+
+function interactNearest() {
+  const kx = state.kid.x;
+  if (state.kid.carrying?.kind === 'fort' && Math.abs(kx - (FORT_ZONE.x + 115)) < 130) {
+    placeFortPiece(state.kid.carrying.item);
+    return;
+  }
+  if (state.dad.status === 'peeking' && Math.abs(kx - 820) < 120) {
+    openDadDialogue();
+    return;
+  }
+  // Check nearby fort pieces
+  for (const p of state.fortPieces) {
+    if (!p.placed && Math.abs(kx - (p.x + p.w / 2)) < 75) {
+      executeTargetAction({ type: 'fortPiece', item: p });
+      return;
+    }
+  }
+  // Check nearby table mess
+  for (const m of state.tableMess) {
+    if (!m.cleared && Math.abs(kx - m.x) < 65) {
+      clearMessItem(m);
+      return;
+    }
+  }
+  if (Math.abs(kx - HOMEWORK_SPOT.x) < 70) {
+    openHomework();
+    return;
+  }
+  if (Math.abs(kx - state.pet.x) < 65) {
+    petThePet();
+    return;
+  }
+  if (Math.abs(kx - COOKIE_JAR.x) < 85) {
+    sneakCookie();
+    return;
+  }
+  if (Math.abs(kx - (FORT_ZONE.x + 115)) < 110 && getPlacedFortCount() >= 2) {
+    toggleHideInFort();
+  }
+}
+
+// ---------- Update Loop ----------
+
+function update(dt) {
+  state.elapsed += dt;
+  state.lightsFlicker += dt * 3;
+
+  // Drift clouds
+  for (const c of state.clouds) {
+    c.x += c.v * dt;
+    if (c.x > 460) c.x = 225;
+  }
+
+  // Toast timer
+  if (state.toastTimer > 0) {
+    state.toastTimer -= dt;
+    if (state.toastTimer <= 0) ui.toast.classList.remove('visible');
+  }
+
+  // Particles
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += p.kind === 'heart' ? -30 * dt : 240 * dt;
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+
+  // Fort piece bounce decay
+  for (const p of state.fortPieces) {
+    if (p.bounce > 0) p.bounce = Math.max(0, p.bounce - dt * 3.5);
+  }
+
+  if (state.mode === 'title' || state.paused || state.mode === 'ended') return;
+
+  // Afternoon clock
+  if (state.mode === 'playing') {
+    state.timeLeft -= dt;
+    if (state.timeLeft <= 0) {
+      state.timeLeft = 0;
+      updateHud();
+      finishAfternoon();
+      return;
+    }
+    updateHud();
+  }
+
+  if (state.cookieCooldown > 0) state.cookieCooldown -= dt;
+  if (state.kid.boostTimer > 0) state.kid.boostTimer -= dt;
+
+  // Kid movement
+  const speed = state.kid.boostTimer > 0 ? 360 : 230;
+  let vx = 0;
+  if (state.keys.left) vx -= speed;
+  if (state.keys.right) vx += speed;
+
+  if (vx === 0 && state.kid.targetX !== null) {
+    const dx = state.kid.targetX - state.kid.x;
+    if (Math.abs(dx) <= speed * dt + 4) {
+      state.kid.x = state.kid.targetX;
+      state.kid.targetX = null;
+      if (state.kid.pendingAction) {
+        const act = state.kid.pendingAction;
+        state.kid.pendingAction = null;
+        executeTargetAction(act);
+      }
+    } else {
+      vx = Math.sign(dx) * speed;
+    }
+  }
+
+  if (vx !== 0) {
+    state.kid.x = Math.max(68, Math.min(W - 85, state.kid.x + vx * dt));
+    state.kid.facing = vx > 0 ? 1 : -1;
+    state.kid.walkPhase += dt * (state.kid.boostTimer > 0 ? 15 : 10);
+    state.kid.stepTimer -= dt;
+    if (state.kid.stepTimer <= 0) {
+      sfx.step();
+      state.kid.stepTimer = state.kid.boostTimer > 0 ? 0.18 : 0.28;
+    }
+  } else {
+    state.kid.walkPhase = 0;
+  }
+
+  // Pet AI — wanders, and loves napping inside the fort once a blanket is up!
+  const blanketUp = state.fortPieces.some((p) => p.id === 'blanket' && p.placed);
+  if (state.pet.heartTimer > 0) state.pet.heartTimer -= dt;
+
+  if (state.pet.waitTimer > 0) {
+    state.pet.waitTimer -= dt;
+  } else {
+    const dx = state.pet.targetX - state.pet.x;
+    if (Math.abs(dx) < 6) {
+      state.pet.inFort = blanketUp && Math.abs(state.pet.x - (FORT_ZONE.x + 135)) < 45;
+      state.pet.waitTimer = state.pet.inFort ? 5.5 : 2.2 + Math.random() * 2.5;
+      if (blanketUp && Math.random() < 0.55) {
+        state.pet.targetX = FORT_ZONE.x + 125 + Math.random() * 35;
+      } else {
+        state.pet.targetX = 120 + Math.random() * 680;
+      }
+      updateHud();
+    } else {
+      state.pet.inFort = false;
+      const petSpeed = 78;
+      state.pet.x += Math.sign(dx) * petSpeed * dt;
+      state.pet.facing = dx > 0 ? 1 : -1;
+      state.pet.walkPhase += dt * 8;
+    }
+  }
+
+  // Dad peek-in cycle (playing mode)
+  if (state.mode === 'playing') {
+    if (state.dad.status === 'away') {
+      state.dad.timer -= dt;
+      if (state.dad.timer <= 0) {
+        state.dad.status = 'warning';
+        state.dad.timer = 2.2;
+        sfx.knock();
+        showToast('👣 Footsteps from the kitchen... Dad is peeking in!', 2.4);
+      }
+    } else if (state.dad.status === 'warning') {
+      state.dad.timer -= dt;
+      if (state.dad.timer <= 0) {
+        state.dad.status = 'peeking';
+        state.dad.visits++;
+        state.dad.timer = 11;
+      }
+    } else if (state.dad.status === 'peeking') {
+      state.dad.slide = Math.min(1, state.dad.slide + dt * 3.2);
+      state.dad.timer -= dt;
+      if (state.dad.timer <= 0 && !state.dad.dialogueOpen) {
+        state.dad.status = 'leaving';
+      }
+    } else if (state.dad.status === 'leaving') {
+      state.dad.slide = Math.max(0, state.dad.slide - dt * 2.8);
+      if (state.dad.slide <= 0) {
+        state.dad.status = 'away';
+        state.dad.timer = 34;
+      }
+    }
+  }
+}
+
+// ---------- Drawing ----------
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function drawRoomBackground() {
+  // Progress through afternoon (0 = bright afternoon, 1 = golden sunset)
+  const sunset = state.mode === 'freeplay' ? 0.2 : 1 - Math.max(0, state.timeLeft / TOTAL_TIME);
+
+  // Wall gradient
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, 342);
+  wallGrad.addColorStop(0, '#fdf3dc');
+  wallGrad.addColorStop(1, '#f6dfb8');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, W, 342);
+
+  // Subtle wallpaper stripes
+  ctx.fillStyle = 'rgba(217, 165, 114, 0.11)';
+  for (let x = 0; x < W; x += 48) {
+    ctx.fillRect(x, 0, 20, 342);
+  }
+
+  // Baseboard
+  ctx.fillStyle = '#fff9ec';
+  ctx.fillRect(0, 330, W, 14);
+  ctx.fillStyle = '#d4b48c';
+  ctx.fillRect(0, 328, W, 3);
+
+  // Hardwood floor
+  const floorGrad = ctx.createLinearGradient(0, 344, 0, H);
+  floorGrad.addColorStop(0, '#c68b59');
+  floorGrad.addColorStop(1, '#9c6239');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 344, W, H - 344);
+
+  // Plank lines
+  ctx.strokeStyle = 'rgba(84, 44, 18, 0.25)';
+  ctx.lineWidth = 2;
+  for (let y = 368; y < H; y += 26) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+
+  // Window with dynamic afternoon-to-sunset sky
+  const wx = 248, wy = 58, ww = 186, wh = 148;
+  ctx.save();
+  roundRect(wx, wy, ww, wh, 12);
+  ctx.clip();
+
+  const skyGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+  if (sunset < 0.55) {
+    skyGrad.addColorStop(0, '#7dd3fc');
+    skyGrad.addColorStop(1, '#fef08a');
+  } else {
+    skyGrad.addColorStop(0, '#f97316');
+    skyGrad.addColorStop(0.6, '#fb7185');
+    skyGrad.addColorStop(1, '#fde047');
+  }
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(wx, wy, ww, wh);
+
+  // Sun sinking gently
+  const sunY = wy + 46 + sunset * 62;
+  ctx.fillStyle = '#fffbeb';
+  ctx.beginPath();
+  ctx.arc(wx + 132, sunY, 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  for (const c of state.clouds) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 16 * c.s, 0, Math.PI * 2);
+    ctx.arc(c.x + 14 * c.s, c.y - 5 * c.s, 14 * c.s, 0, Math.PI * 2);
+    ctx.arc(c.x + 26 * c.s, c.y, 13 * c.s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distant green hills
+  ctx.fillStyle = '#65a30d';
+  ctx.beginPath();
+  ctx.ellipse(wx + 55, wy + wh + 6, 95, 36, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#4d7c0f';
+  ctx.beginPath();
+  ctx.ellipse(wx + 150, wy + wh + 10, 90, 32, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.restore();
+
+  // Window frame & panes
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  roundRect(wx, wy, ww, wh, 12);
+  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(wx + ww / 2, wy);
+  ctx.lineTo(wx + ww / 2, wy + wh);
+  ctx.moveTo(wx, wy + wh / 2);
+  ctx.lineTo(wx + ww, wy + wh / 2);
+  ctx.stroke();
+
+  // Warm sunbeam on floor
+  ctx.save();
+  ctx.fillStyle = sunset > 0.55 ? 'rgba(255, 180, 100, 0.14)' : 'rgba(255, 245, 180, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(wx, wy + wh);
+  ctx.lineTo(wx + ww, wy + wh);
+  ctx.lineTo(wx + ww + 70, H);
+  ctx.lineTo(wx - 40, H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Framed wall art (left)
+  ctx.fillStyle = '#8b5e3c';
+  roundRect(78, 88, 86, 66, 8);
+  ctx.fill();
+  ctx.fillStyle = '#dbeafe';
+  ctx.fillRect(86, 96, 70, 50);
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(86, 146);
+  ctx.lineTo(112, 114);
+  ctx.lineTo(136, 146);
+  ctx.fill();
+  ctx.fillStyle = '#60a5fa';
+  ctx.beginPath();
+  ctx.moveTo(116, 146);
+  ctx.lineTo(140, 120);
+  ctx.lineTo(156, 146);
+  ctx.fill();
+
+  // Kitchen archway (right)
+  ctx.fillStyle = '#3b2f2f';
+  ctx.beginPath();
+  ctx.roundRect(855, 118, 90, 226, [44, 44, 0, 0]);
+  ctx.fill();
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.roundRect(863, 126, 74, 218, [38, 38, 0, 0]);
+  ctx.fill();
+  // Kitchen tile hints
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fillRect(863, 250, 74, 94);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(863, 326, 74, 18);
+
+  // Small kitchen counter + Cookie Jar
+  ctx.fillStyle = '#a16207';
+  roundRect(860, 324, 80, 24, 4);
+  ctx.fill();
+
+  // Cozy Rug in center-left
+  ctx.fillStyle = '#e76f51';
+  ctx.beginPath();
+  ctx.ellipse(340, 456, 152, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f4a261';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(340, 456, 134, 32, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawFurniture() {
+  // Sofa (left)
+  ctx.fillStyle = '#2a9d8f';
+  roundRect(26, 308, 184, 118, 22);
+  ctx.fill();
+  ctx.fillStyle = '#21867a';
+  roundRect(26, 368, 184, 58, 14);
+  ctx.fill();
+  // Sofa arms
+  ctx.fillStyle = '#264653';
+  roundRect(20, 344, 24, 82, 10);
+  ctx.fill();
+  roundRect(190, 344, 24, 82, 10);
+  ctx.fill();
+  // Sofa legs
+  ctx.fillStyle = '#5c3a21';
+  ctx.fillRect(36, 424, 12, 18);
+  ctx.fillRect(186, 424, 12, 18);
+
+  // Bookshelf (center-right)
+  ctx.fillStyle = '#8d5524';
+  roundRect(474, 174, 110, 174, 8);
+  ctx.fill();
+  ctx.fillStyle = '#6f421b';
+  ctx.fillRect(482, 184, 94, 46);
+  ctx.fillRect(482, 238, 94, 46);
+  ctx.fillRect(482, 292, 94, 48);
+
+  // Colorful books on bottom shelf
+  const bookColors = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#9b5de5', '#f77f00'];
+  bookColors.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(488 + i * 14, 304 + (i % 2) * 4, 11, 36 - (i % 2) * 4);
+  });
+  // Potted plant on top of bookshelf
+  ctx.fillStyle = '#c2410c';
+  roundRect(546, 152, 26, 22, 4);
+  ctx.fill();
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.arc(559, 144, 14, 0, Math.PI * 2);
+  ctx.arc(549, 148, 10, 0, Math.PI * 2);
+  ctx.arc(569, 148, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Art Bin on floor
+  ctx.fillStyle = '#38bdf8';
+  roundRect(ART_BIN.x, ART_BIN.y, ART_BIN.w, ART_BIN.h, 10);
+  ctx.fill();
+  ctx.fillStyle = '#0284c7';
+  roundRect(ART_BIN.x - 4, ART_BIN.y - 4, ART_BIN.w + 8, 14, 6);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px Fredoka, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ART BIN', ART_BIN.x + ART_BIN.w / 2, ART_BIN.y + 36);
+
+  // Highlight Art Bin when carrying or dragging mess
+  const carryingMess =
+    state.kid.carrying?.kind === 'mess' || state.pointer.dragging?.type === 'mess';
+  if (carryingMess) {
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([6, 4]);
+    roundRect(ART_BIN.x - 6, ART_BIN.y - 8, ART_BIN.w + 12, ART_BIN.h + 12, 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Dinner Table
+  ctx.fillStyle = '#b07d4f';
+  roundRect(TABLE_RECT.x, TABLE_RECT.y, TABLE_RECT.w, 18, 6);
+  ctx.fill();
+  ctx.fillStyle = '#7f5539';
+  ctx.fillRect(TABLE_RECT.x + 14, TABLE_RECT.y + 18, 12, 78);
+  ctx.fillRect(TABLE_RECT.x + TABLE_RECT.w - 26, TABLE_RECT.y + 18, 12, 78);
+
+  // If table mess is all cleared, show neat dinner plates!
+  if (getClearedMessCount() === state.tableMess.length) {
+    [728, 792].forEach((px) => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.ellipse(px, TABLE_RECT.y - 2, 22, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+  }
+
+  // Homework Notebook on left side of table
+  ctx.fillStyle = state.homework.done ? '#22c55e' : '#3b82f6';
+  roundRect(HOMEWORK_SPOT.x, HOMEWORK_SPOT.y, HOMEWORK_SPOT.w, HOMEWORK_SPOT.h, 5);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(HOMEWORK_SPOT.x + 6, HOMEWORK_SPOT.y + 5, 30, 4);
+  ctx.fillRect(HOMEWORK_SPOT.x + 6, HOMEWORK_SPOT.y + 13, 22, 4);
+  if (state.homework.done) {
+    ctx.font = '16px system-ui';
+    ctx.fillText('⭐', HOMEWORK_SPOT.x + 36, HOMEWORK_SPOT.y + 6);
+  }
+
+  // Cookie Jar on kitchen counter
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  roundRect(COOKIE_JAR.x + 6, COOKIE_JAR.y + 10, 34, 36, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Cookies inside jar
+  ctx.fillStyle = '#b45309';
+  ctx.beginPath();
+  ctx.arc(COOKIE_JAR.x + 18, COOKIE_JAR.y + 34, 7, 0, Math.PI * 2);
+  ctx.arc(COOKIE_JAR.x + 29, COOKIE_JAR.y + 32, 7, 0, Math.PI * 2);
+  ctx.arc(COOKIE_JAR.x + 23, COOKIE_JAR.y + 23, 7, 0, Math.PI * 2);
+  ctx.fill();
+  // Lid
+  ctx.fillStyle = '#ef4444';
+  roundRect(COOKIE_JAR.x + 4, COOKIE_JAR.y + 4, 38, 10, 5);
+  ctx.fill();
+}
+
+function drawFort() {
+  const placed = Object.fromEntries(state.fortPieces.map((p) => [p.id, p]));
+  const carryingFort =
+    state.kid.carrying?.kind === 'fort' || state.pointer.dragging?.type === 'fortPiece';
+
+  // Dashed build guide if not finished or currently carrying a fort piece
+  if (getPlacedFortCount() === 0 || carryingFort) {
+    ctx.save();
+    ctx.strokeStyle = carryingFort ? '#fde047' : 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = carryingFort ? 4 : 3;
+    ctx.setLineDash([10, 7]);
+    roundRect(FORT_ZONE.x, FORT_ZONE.y + 32, FORT_ZONE.w, FORT_ZONE.h - 32, 24);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+    roundRect(FORT_ZONE.x + 36, FORT_ZONE.y + 10, 158, 28, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fffbeb';
+    ctx.font = 'bold 13px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      carryingFort ? 'Drop piece on Fort!' : '⛺ Build Fort HQ Here!',
+      FORT_ZONE.x + 115,
+      FORT_ZONE.y + 29
+    );
+    ctx.restore();
+  }
+
+  // 1. Dining Chair support wall (right side of fort)
+  if (placed.chair.placed) {
+    const s = 1 + placed.chair.bounce * 0.12;
+    ctx.save();
+    ctx.translate(422, 444);
+    ctx.scale(s, s);
+    ctx.fillStyle = '#9c6644';
+    roundRect(-22, -96, 12, 96, 4);
+    ctx.fill();
+    roundRect(-22, -48, 44, 12, 4);
+    ctx.fill();
+    ctx.fillRect(10, -40, 10, 40);
+    ctx.restore();
+  }
+
+  // 2. Starry Blanket Roof (dramatic draped canopy!)
+  if (placed.blanket.placed) {
+    const s = 1 + placed.blanket.bounce * 0.1;
+    ctx.save();
+    ctx.translate(335, 355);
+    ctx.scale(s, s);
+    // Cozy dark interior
+    ctx.fillStyle = state.kid.inFort || placed.lights.placed ? '#2e1f47' : '#1e1b3a';
+    ctx.beginPath();
+    ctx.moveTo(-112, 90);
+    ctx.quadraticCurveTo(-85, -80, 0, -92);
+    ctx.quadraticCurveTo(95, -75, 110, 90);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm interior lantern glow if kid is inside or lights are up
+    if (state.kid.inFort || placed.lights.placed) {
+      const glow = ctx.createRadialGradient(0, 25, 10, 0, 25, 95);
+      glow.addColorStop(0, 'rgba(255, 224, 130, 0.55)');
+      glow.addColorStop(1, 'rgba(255, 224, 130, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 25, 95, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer starry blanket canopy
+    ctx.fillStyle = '#5e60ce';
+    ctx.beginPath();
+    ctx.moveTo(-125, 86);
+    ctx.quadraticCurveTo(-92, -92, 0, -104);
+    ctx.quadraticCurveTo(100, -86, 122, 86);
+    ctx.lineTo(86, 86);
+    ctx.quadraticCurveTo(60, -35, 0, -42);
+    ctx.quadraticCurveTo(-60, -35, -86, 86);
+    ctx.closePath();
+    ctx.fill();
+
+    // Gold stars on blanket
+    ctx.fillStyle = '#ffd166';
+    [
+      [-72, -20], [-42, -62], [8, -76], [56, -54], [78, -8], [-88, 32], [88, 38],
+    ].forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // 3. Sofa Cushions inside fort floor
+  if (placed.cushions.placed) {
+    const s = 1 + placed.cushions.bounce * 0.14;
+    ctx.save();
+    ctx.translate(335, 434);
+    ctx.scale(s, s);
+    ctx.fillStyle = '#e07a5f';
+    roundRect(-72, -16, 66, 26, 12);
+    ctx.fill();
+    ctx.fillStyle = '#f2cc8f';
+    roundRect(-12, -20, 68, 28, 12);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Kid peeking out if inside fort!
+  if (state.kid.inFort) {
+    drawKid(FORT_ZONE.x + 110, FLOOR_Y + 4, true);
+  }
+
+  // 4. Fairy Lights string across entrance
+  if (placed.lights.placed) {
+    ctx.save();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(232, 342);
+    ctx.quadraticCurveTo(335, 295, 438, 342);
+    ctx.stroke();
+
+    const bulbColors = ['#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c', '#fde047', '#c084fc'];
+    for (let i = 0; i < 7; i++) {
+      const t = (i + 0.5) / 7;
+      const bx = 232 + t * 206;
+      const by = 342 - Math.sin(t * Math.PI) * 26;
+      const pulse = 0.75 + Math.sin(state.lightsFlicker + i) * 0.25;
+      ctx.fillStyle = bulbColors[i];
+      ctx.globalAlpha = 0.35 * pulse;
+      ctx.beginPath();
+      ctx.arc(bx, by, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(bx, by, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 5. Dino Plushie Guard
+  if (placed.plushie.placed) {
+    drawDinoPlushie(252, 404, 1 + placed.plushie.bounce * 0.15);
+  }
+
+  // 6. Secret Cardboard Sign
+  if (placed.sign.placed) {
+    const s = 1 + placed.sign.bounce * 0.14;
+    ctx.save();
+    ctx.translate(335, 272);
+    ctx.rotate(-0.04);
+    ctx.scale(s, s);
+    ctx.fillStyle = '#f4a261';
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 3;
+    roundRect(-48, -18, 96, 34, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#264653';
+    ctx.font = 'bold 14px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('FORT HQ ★', 0, 4);
+    ctx.restore();
+  }
+}
+
+function drawDinoPlushie(x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#2ec4b6';
+  roundRect(-14, -4, 28, 30, 12);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -10, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#cbf3f0';
+  ctx.beginPath();
+  ctx.ellipse(0, 10, 8, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Cute eyes
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(-5, -12, 2.3, 0, Math.PI * 2);
+  ctx.arc(5, -12, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLooseItems() {
+  // Unplaced fort pieces
+  for (const p of state.fortPieces) {
+    if (p.placed) continue;
+    if (state.kid.carrying?.item === p) continue;
+    if (state.pointer.dragging?.item === p && state.pointer.dragging.moved) continue;
+    drawFortPieceIcon(p, p.x, p.y);
+  }
+
+  // Uncleared table mess
+  for (const m of state.tableMess) {
+    if (m.cleared) continue;
+    if (state.pointer.dragging?.item === m && state.pointer.dragging.moved) continue;
+    drawMessIcon(m, m.x, m.y);
+  }
+}
+
+function drawFortPieceIcon(p, x, y) {
+  ctx.save();
+  if (p.id === 'cushions') {
+    ctx.fillStyle = p.color;
+    roundRect(x, y, p.w, p.h, 12);
+    ctx.fill();
+    ctx.fillStyle = p.accent;
+    roundRect(x + 8, y - 10, p.w - 16, 20, 9);
+    ctx.fill();
+  } else if (p.id === 'chair') {
+    ctx.fillStyle = p.color;
+    roundRect(x, y, 10, p.h, 3);
+    ctx.fill();
+    roundRect(x, y + 26, p.w, 10, 3);
+    ctx.fill();
+    ctx.fillRect(x + p.w - 10, y + 32, 8, 26);
+  } else if (p.id === 'blanket') {
+    ctx.fillStyle = p.color;
+    roundRect(x, y, p.w, p.h, 10);
+    ctx.fill();
+    ctx.fillStyle = p.accent;
+    ctx.beginPath();
+    ctx.arc(x + 16, y + 14, 4, 0, Math.PI * 2);
+    ctx.arc(x + 36, y + 10, 3.5, 0, Math.PI * 2);
+    ctx.arc(x + 48, y + 20, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.id === 'lights') {
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 14);
+    ctx.quadraticCurveTo(x + 24, y + 4, x + 44, y + 14);
+    ctx.stroke();
+    ['#fde047', '#f472b6', '#38bdf8', '#4ade80'].forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(x + 8 + i * 11, y + 14, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (p.id === 'plushie') {
+    drawDinoPlushie(x + 20, y + 18, 0.85);
+  } else if (p.id === 'sign') {
+    ctx.fillStyle = p.color;
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 2;
+    roundRect(x, y, p.w, p.h, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = p.accent;
+    ctx.font = 'bold 10px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('FORT HQ', x + p.w / 2, y + 20);
+  }
+  ctx.restore();
+}
+
+function drawMessIcon(m, x, y) {
+  ctx.save();
+  if (m.id === 'markers') {
+    ['#ef476f', '#06d6a0', '#ffd166'].forEach((c, i) => {
+      ctx.save();
+      ctx.translate(x + (i - 1) * 9, y);
+      ctx.rotate((i - 1) * 0.25);
+      ctx.fillStyle = c;
+      roundRect(-4, -14, 8, 22, 3);
+      ctx.fill();
+      ctx.restore();
+    });
+  } else if (m.id === 'sketchbook') {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#118ab2';
+    ctx.lineWidth = 2.5;
+    roundRect(x - 16, y - 10, 32, 22, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ef476f';
+    ctx.beginPath();
+    ctx.arc(x, y + 1, 5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (m.id === 'glitter') {
+    ctx.fillStyle = '#ffd166';
+    roundRect(x - 8, y - 14, 16, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ef476f';
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 14);
+    ctx.lineTo(x, y - 24);
+    ctx.lineTo(x + 5, y - 14);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawKid(x, y, peekingOnly = false) {
+  const k = state.kidPreset;
+  const bob = Math.abs(Math.sin(state.kid.walkPhase)) * 5;
+  const swing = Math.sin(state.kid.walkPhase) * 8;
+
+  ctx.save();
+  ctx.translate(x, y - bob);
+
+  if (!peekingOnly) {
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(0, 6 + bob, 22, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Speed boost aura
+    if (state.kid.boostTimer > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -34, 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Legs
+    ctx.strokeStyle = k.pants;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7, -22);
+    ctx.lineTo(-7 - swing, 0);
+    ctx.moveTo(7, -22);
+    ctx.lineTo(7 + swing, 0);
+    ctx.stroke();
+
+    // Hoodie torso
+    ctx.fillStyle = k.hoodie;
+    roundRect(-18, -56, 36, 38, 12);
+    ctx.fill();
+    // Pocket
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    roundRect(-10, -34, 20, 12, 5);
+    ctx.fill();
+  }
+
+  // Head
+  const headY = peekingOnly ? -32 : -72;
+  ctx.fillStyle = k.skin;
+  ctx.beginPath();
+  ctx.arc(0, headY, 20, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair cap
+  ctx.fillStyle = k.hair;
+  ctx.beginPath();
+  ctx.arc(0, headY - 4, 21, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-14, headY - 6, 8, 0, Math.PI * 2);
+  ctx.arc(14, headY - 6, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes & smile
+  const dir = peekingOnly ? 0 : state.kid.facing * 4;
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(-6 + dir, headY + 1, 2.7, 0, Math.PI * 2);
+  ctx.arc(6 + dir, headY + 1, 2.7, 0, Math.PI * 2);
+  ctx.fill();
+  // Rosy cheeks
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.4)';
+  ctx.beginPath();
+  ctx.arc(-11 + dir, headY + 6, 3.5, 0, Math.PI * 2);
+  ctx.arc(11 + dir, headY + 6, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Smile
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(dir, headY + 5, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // Carried item held happily overhead
+  if (!peekingOnly && state.kid.carrying) {
+    const c = state.kid.carrying;
+    if (c.kind === 'fort') {
+      drawFortPieceIcon(c.item, -c.item.w / 2, -124);
+    } else {
+      drawMessIcon(c.item, 0, -108);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawPet() {
+  const pet = state.pet;
+  const preset = state.petPreset;
+  const bob = pet.waitTimer > 0 ? Math.sin(state.elapsed * 3) * 1.5 : Math.abs(Math.sin(pet.walkPhase)) * 4;
+
+  ctx.save();
+  ctx.translate(pet.x, pet.y - bob);
+  ctx.scale(pet.facing, 1);
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 18, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tail
+  ctx.strokeStyle = preset.color;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-14, -10);
+  ctx.quadraticCurveTo(-28, -22 + Math.sin(state.elapsed * 6) * 5, -22, -30);
+  ctx.stroke();
+
+  // Body
+  ctx.fillStyle = preset.color;
+  roundRect(-16, -20, 32, 22, 10);
+  ctx.fill();
+
+  // Head
+  ctx.beginPath();
+  ctx.arc(14, -22, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ears
+  if (preset.type === 'cat') {
+    ctx.beginPath();
+    ctx.moveTo(6, -30);
+    ctx.lineTo(10, -40);
+    ctx.lineTo(14, -31);
+    ctx.moveTo(16, -31);
+    ctx.lineTo(22, -40);
+    ctx.lineTo(24, -29);
+    ctx.fill();
+  } else {
+    // Floppy puppy ears
+    ctx.fillStyle = '#78350f';
+    roundRect(4, -28, 7, 14, 4);
+    ctx.fill();
+    roundRect(20, -28, 7, 14, 4);
+    ctx.fill();
+  }
+
+  // Belly patch
+  ctx.fillStyle = preset.accent;
+  ctx.beginPath();
+  ctx.ellipse(2, -8, 9, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Face
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(18, -24, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f472b6';
+  ctx.beginPath();
+  ctx.arc(23, -21, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Floating "Zzz" if napping in fort
+  if (pet.inFort) {
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('zZz', pet.x + 14, pet.y - 42 - Math.sin(state.elapsed * 2) * 4);
+  }
+}
+
+function drawDad() {
+  if (state.dad.slide <= 0.01) return;
+  const x = 935 - state.dad.slide * 48;
+  const y = 266;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Shirt
+  ctx.fillStyle = '#1d4ed8';
+  roundRect(-22, -4, 44, 72, 14);
+  ctx.fill();
+  // Head
+  ctx.fillStyle = '#f1c27d';
+  ctx.beginPath();
+  ctx.arc(0, -24, 21, 0, Math.PI * 2);
+  ctx.fill();
+  // Hair & beard
+  ctx.fillStyle = '#4a2e1f';
+  ctx.beginPath();
+  ctx.arc(0, -30, 21, Math.PI, 0);
+  ctx.fill();
+  // Glasses & friendly smile
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-14, -29, 10, 8);
+  ctx.strokeRect(-1, -29, 10, 8);
+  ctx.beginPath();
+  ctx.arc(-3, -16, 6, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.stroke();
+
+  // Clickable speech prompt above Dad
+  if (state.dad.status === 'peeking' && !state.dad.dialogueOpen) {
+    const bob = Math.sin(state.elapsed * 5) * 4;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.5;
+    roundRect(-78, -86 + bob, 98, 34, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 13px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Hey kiddo! 👋', -29, -65 + bob);
+  }
+
+  ctx.restore();
+}
+
+function drawParticlesAndOverlay() {
+  for (const p of state.particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    if (p.kind === 'heart') {
+      ctx.font = `${p.size + 6}px system-ui`;
+      ctx.fillText('💖', p.x, p.y);
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Dragged item under cursor
+  if (state.pointer.dragging?.moved) {
+    const d = state.pointer.dragging;
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    if (d.type === 'fortPiece') {
+      drawFortPieceIcon(d.item, state.pointer.x - d.item.w / 2, state.pointer.y - d.item.h / 2);
+    } else {
+      drawMessIcon(d.item, state.pointer.x, state.pointer.y);
+    }
+    ctx.restore();
+  }
+
+  // Hover tooltip pill
+  if (state.hoverLabel && !state.paused && state.mode !== 'title') {
+    ctx.save();
+    ctx.font = 'bold 14px Fredoka, system-ui, sans-serif';
+    const tw = ctx.measureText(state.hoverLabel).width + 22;
+    const tx = Math.max(12, Math.min(W - tw - 12, state.pointer.x - tw / 2));
+    const ty = Math.max(16, state.pointer.y - 42);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    roundRect(tx, ty, tw, 30, 15);
+    ctx.fill();
+    ctx.fillStyle = '#fffbeb';
+    ctx.textAlign = 'center';
+    ctx.fillText(state.hoverLabel, tx + tw / 2, ty + 20);
+    ctx.restore();
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  drawRoomBackground();
+  drawFurniture();
+  drawFort();
+  drawLooseItems();
+  drawDad();
+  drawPet();
+  if (!state.kid.inFort) {
+    drawKid(state.kid.x, state.kid.y, false);
+  }
+  drawParticlesAndOverlay();
+}
+
+// ---------- Setup Pickers & Buttons ----------
+
+function initPickers() {
+  ui.kidPicker.replaceChildren();
+  KID_PRESETS.forEach((preset) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'picker-chip' + (state.kidPreset.id === preset.id ? ' active' : '');
+    btn.innerHTML = `<span class="swatch" style="background:${preset.hoodie}"></span>${preset.name}`;
+    btn.addEventListener('click', () => {
+      state.kidPreset = preset;
+      sfx.pickup();
+      initPickers();
+    });
+    ui.kidPicker.append(btn);
+  });
+
+  ui.petPicker.replaceChildren();
+  PET_PRESETS.forEach((preset) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'picker-chip' + (state.petPreset.id === preset.id ? ' active' : '');
+    btn.innerHTML = `<span class="swatch" style="background:${preset.color}"></span>${preset.name} (${preset.label})`;
+    btn.addEventListener('click', () => {
+      state.petPreset = preset;
+      sfx.purr();
+      initPickers();
+    });
+    ui.petPicker.append(btn);
+  });
+}
+
+ui.btnStart.addEventListener('click', () => {
+  sfx.sparkle();
+  resetGame('playing');
+});
+
+ui.btnFreePlay.addEventListener('click', () => {
+  sfx.sparkle();
+  resetGame('freeplay');
+});
+
+ui.btnSound.addEventListener('click', () => {
+  const muted = sfx.toggleMute();
+  ui.btnSound.textContent = muted ? '🔇' : '🔊';
+  ui.btnSound.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+});
+
+ui.btnRing.addEventListener('click', () => {
+  if (state.mode === 'playing' || state.mode === 'freeplay') {
+    finishAfternoon();
+  }
+});
+
+ui.btnRestart.addEventListener('click', () => {
+  ui.titleModal.hidden = false;
+  state.paused = true;
+});
+
+ui.btnEndFree.addEventListener('click', () => {
+  ui.endModal.hidden = true;
+  state.mode = 'freeplay';
+  state.paused = false;
+  updateHud();
+  showToast('Free Play unlocked! Keep hanging out in Fort HQ!', 2.6);
+});
+
+ui.btnEndAgain.addEventListener('click', () => {
+  resetGame('playing');
+});
+
+// Initialize preview state behind title overlay
+state.fortPieces = FORT_PIECES.map((p) => ({ ...p, x: p.startX, y: p.startY, placed: false, bounce: 0 }));
+state.tableMess = TABLE_MESS.map((m) => ({ ...m, cleared: false }));
+initPickers();
+updateHud();
+
+let lastTs = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
