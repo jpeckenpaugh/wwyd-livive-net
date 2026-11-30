@@ -101,9 +101,12 @@ export function findBathInteractable(state, x, y) {
     }
   }
 
-  // Mom peeking in doorway
-  if (state.dad.status === 'peeking' && hitRect(x, y, BATH_ZONES.DOOR, 10)) {
-    return { type: 'parent', label: 'Talk to Mom 👋', walkX: 790 };
+  // Mom peeking in doorway, OR click doorway to walk to Bedroom!
+  if (hitRect(x, y, BATH_ZONES.DOOR, 10)) {
+    if (state.dad.status === 'peeking') {
+      return { type: 'parent', label: 'Talk to Mom 👋', walkX: 790 };
+    }
+    return { type: 'doorway', nextScene: 'bed', label: 'Walk to Bedroom 🚪', walkX: 885 };
   }
 
   // Bath toys not yet in tub

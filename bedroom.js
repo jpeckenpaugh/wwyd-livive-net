@@ -40,9 +40,12 @@ function hitRect(px, py, r, pad = 6) {
 export function findBedInteractable(state, x, y) {
   const bed = state.bed;
 
-  // Parent peeking in doorway
-  if (state.dad.status === 'peeking' && hitRect(x, y, BED_ZONES.DOOR, 10)) {
-    return { type: 'parent', label: 'Talk to Parent 👋', walkX: 790 };
+  // Parent peeking in doorway, OR click doorway to walk to Living Room!
+  if (hitRect(x, y, BED_ZONES.DOOR, 10)) {
+    if (state.dad.status === 'peeking') {
+      return { type: 'parent', label: 'Talk to Parent 👋', walkX: 790 };
+    }
+    return { type: 'doorway', nextScene: 'fort', label: 'Walk to Living Room 🚪', walkX: 885 };
   }
 
   // Floor toys not yet tidied

@@ -167,6 +167,7 @@ const state = {
   hoverLabel: '',
   toastTimer: 0,
   lightsFlicker: 0,
+  transition: null, // { phase: 'walkOut'|'fadeOut'|'fadeIn'|'walkIn', nextScene, alpha, label }
 };
 
 function shuffle(arr) {
@@ -983,9 +984,12 @@ function findInteractableAt(x, y) {
   if (state.scene === 'bed') {
     return findBedInteractable(state, x, y);
   }
-  // Dad when peeking
-  if (state.dad.status === 'peeking' && hitRect(x, y, DAD_DOOR, 10)) {
-    return { type: 'dad', label: 'Talk to Dad 👋', walkX: 790 };
+  // Dad when peeking, OR click doorway (above cookie jar) to walk to Bath Time!
+  if (hitRect(x, y, DAD_DOOR, 10) && !hitRect(x, y, COOKIE_JAR, 8)) {
+    if (state.dad.status === 'peeking') {
+      return { type: 'dad', label: 'Talk to Dad 👋', walkX: 790 };
+    }
+    return { type: 'doorway', nextScene: 'bath', label: 'Walk to Bath Time 🚪', walkX: 885 };
   }
   // Unplaced fort pieces
   for (let i = state.fortPieces.length - 1; i >= 0; i--) {
@@ -1101,11 +1105,33 @@ function executeTargetAction(target) {
     openStoryPicker();
   } else if (target.type === 'bedToggle') {
     toggleInBed();
+  } else if (target.type === 'doorway') {
+    startSceneTransition(target.nextScene);
   }
 }
 
+function startSceneTransition(nextScene) {
+  if (state.transition) return;
+  const meta = SCENES.find((s) => s.id === nextScene);
+  state.kid.inFort = false;
+  state.bath.inTub = false;
+  state.bed.inBed = false;
+  state.kid.carrying = null;
+  state.kid.pendingAction = null;
+  state.kid.targetX = null;
+  state.pointer.dragging = null;
+  state.hoverLabel = '';
+  state.transition = {
+    phase: 'walkOut',
+    nextScene,
+    alpha: 0,
+    label: meta ? `Heading to ${meta.label}...` : 'Switching rooms...',
+  };
+  sfx.pickup();
+}
+
 canvas.addEventListener('pointerdown', (e) => {
-  if (state.mode === 'title' || state.paused) return;
+  if (state.mode === 'title' || state.paused || state.transition) return;
   const pos = canvasCoords(e);
   state.pointer.x = pos.x;
   state.pointer.y = pos.y;
@@ -1219,7 +1245,7 @@ window.addEventListener('pointerup', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (state.mode === 'title' || state.paused) return;
+  if (state.mode === 'title' || state.paused || state.transition) return;
   if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
     state.keys.left = true;
     state.kid.targetX = null;
@@ -1318,6 +1344,73 @@ function update(dt) {
   }
 
   if (state.mode === 'title' || state.paused || state.mode === 'ended') return;
+
+  // Smooth walk-out -> fade -> walk-in scene transition
+  if (state.transition) {
+    const tr = state.transition;
+    const walkSpeed = 340;
+    if (tr.phase === 'walkOut') {
+      state.kid.facing = 1;
+      state.kid.x += walkSpeed * dt;
+      state.kid.walkPhase += dt * 13;
+      state.kid.stepTimer -= dt;
+      if (state.kid.stepTimer <= 0) {
+        sfx.step();
+        state.kid.stepTimer = 0.2;
+      }
+      // Pet trots along behind!
+      if (state.pet.x < state.kid.x - 44) {
+        state.pet.facing = 1;
+        state.pet.x += 220 * dt;
+        state.pet.walkPhase += dt * 10;
+      }
+      if (state.kid.x >= 920) {
+        tr.phase = 'fadeOut';
+      }
+    } else if (tr.phase === 'fadeOut') {
+      tr.alpha = Math.min(1, tr.alpha + dt * 3.6);
+      state.kid.x += 90 * dt;
+      if (tr.alpha >= 1) {
+        const keepMode = state.mode === 'freeplay' ? 'freeplay' : 'playing';
+        state.scene = tr.nextScene;
+        resetGame(keepMode);
+        initPickers();
+        // Enter from the doorway on the right side of the destination room!
+        state.kid.x = 935;
+        state.kid.facing = -1;
+        state.pet.x = 975;
+        state.pet.facing = -1;
+        state.pet.targetX = 810;
+        tr.phase = 'fadeIn';
+      }
+    } else if (tr.phase === 'fadeIn') {
+      tr.alpha = Math.max(0, tr.alpha - dt * 3.4);
+      state.kid.facing = -1;
+      state.kid.x = Math.max(760, state.kid.x - 240 * dt);
+      state.kid.walkPhase += dt * 11;
+      state.pet.facing = -1;
+      state.pet.x = Math.max(820, state.pet.x - 210 * dt);
+      state.pet.walkPhase += dt * 9;
+      if (tr.alpha <= 0) {
+        tr.phase = 'walkIn';
+      }
+    } else if (tr.phase === 'walkIn') {
+      state.kid.facing = -1;
+      state.kid.x -= 240 * dt;
+      state.kid.walkPhase += dt * 11;
+      if (state.pet.x > 815) {
+        state.pet.facing = -1;
+        state.pet.x -= 200 * dt;
+        state.pet.walkPhase += dt * 9;
+      }
+      if (state.kid.x <= 755) {
+        state.kid.x = 755;
+        state.kid.walkPhase = 0;
+        state.transition = null;
+      }
+    }
+    return;
+  }
 
   // Afternoon clock
   if (state.mode === 'playing') {
@@ -2421,7 +2514,7 @@ function drawParticlesAndOverlay() {
   }
 
   // Hover tooltip pill
-  if (state.hoverLabel && !state.paused && state.mode !== 'title') {
+  if (state.hoverLabel && !state.paused && !state.transition && state.mode !== 'title') {
     ctx.save();
     ctx.font = 'bold 14px Fredoka, system-ui, sans-serif';
     const tw = ctx.measureText(state.hoverLabel).width + 22;
@@ -2433,6 +2526,21 @@ function drawParticlesAndOverlay() {
     ctx.fillStyle = '#fffbeb';
     ctx.textAlign = 'center';
     ctx.fillText(state.hoverLabel, tx + tw / 2, ty + 20);
+    ctx.restore();
+  }
+
+  // Cozy room transition curtain overlay
+  if (state.transition && state.transition.alpha > 0.01) {
+    ctx.save();
+    ctx.fillStyle = `rgba(30, 27, 75, ${state.transition.alpha})`;
+    ctx.fillRect(0, 0, W, H);
+    if (state.transition.alpha > 0.35) {
+      ctx.globalAlpha = Math.min(1, (state.transition.alpha - 0.35) / 0.5);
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = 'bold 30px Fredoka, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(state.transition.label, W / 2, H / 2);
+    }
     ctx.restore();
   }
 }
@@ -2521,10 +2629,15 @@ ui.btnFreePlay.addEventListener('click', () => {
 
 ui.btnScene.addEventListener('click', () => {
   const order = ['fort', 'bath', 'bed'];
-  state.scene = order[(order.indexOf(state.scene) + 1) % order.length];
-  sfx.sparkle();
-  resetGame(state.mode === 'freeplay' ? 'freeplay' : 'playing');
-  initPickers();
+  const nextScene = order[(order.indexOf(state.scene) + 1) % order.length];
+  if (state.mode === 'title' || state.mode === 'ended') {
+    state.scene = nextScene;
+    sfx.sparkle();
+    resetGame(state.mode === 'freeplay' ? 'freeplay' : 'playing');
+    initPickers();
+  } else {
+    startSceneTransition(nextScene);
+  }
 });
 
 ui.btnSound.addEventListener('click', () => {
