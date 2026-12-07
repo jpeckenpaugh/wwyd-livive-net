@@ -11,136 +11,214 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="hud-bar">
-      <div class="hud-left">
-        <span class="brand">⛺ What Would You Do?</span>
-        <span id="hud-timer" class="timer-badge">⏰ 2:30</span>
-        <div class="cozy-meter" title="Fort Cozy Meter">
-          <div class="cozy-track"><div id="hud-cozy-bar" class="cozy-fill"></div></div>
-          <span id="hud-cozy-text">0% Cozy</span>
-        </div>
+    <header class="app-topbar hud-bar">
+      <div class="topbar-left">
+        <p class="brand app-brand">⛺ What Would You Do?</p>
+        <p class="topbar-context">A cozy little plan-your-day adventure</p>
       </div>
 
-      <div class="hud-center">
-        <span id="pill-fort" class="pill">⛺ Fort 0/6</span>
-        <span id="pill-table" class="pill">🖍️ Table 0/3</span>
-        <span id="pill-hw" class="pill">📘 Homework 0/3</span>
+      <div class="topbar-center">
+        <span id="hud-timer" class="timer-badge topbar-timer">⏰ 2:30</span>
       </div>
 
-      <div class="hud-right">
-        <button id="btn-scene" class="icon-btn" type="button" title="Switch scene">🛁 Bath Time</button>
-        <button id="btn-ring" class="icon-btn" type="button" title="Finish early">🔔 Finish</button>
-        <button id="btn-sound" class="icon-btn" type="button" aria-label="Mute sound">🔊</button>
-        <button id="btn-restart" class="icon-btn" type="button" title="Customize or restart">⚙️</button>
+      <div class="topbar-right">
+        <button id="btn-dayplan" class="icon-btn topbar-icon-btn" type="button" title="Day Plan">🗓️</button>
+        <button id="btn-sound" class="icon-btn topbar-icon-btn" type="button" aria-label="Mute sound">🔊</button>
+        <button id="btn-restart" class="icon-btn topbar-icon-btn" type="button" title="Customize or restart">⚙️</button>
       </div>
     </header>
 
-    <div class="stage-wrap">
-      <canvas id="stage" width="960" height="540"></canvas>
-
-      <div id="toast" class="toast" aria-live="polite"></div>
-
-      <!-- Dad Peek-in Speech Bubble -->
-      <div id="dad-popup" class="dad-popup" hidden>
-        <p id="dad-line"></p>
-        <div id="dad-options" class="dad-options"></div>
-      </div>
-
-      <!-- Title / Quick Customize Overlay -->
-      <div id="modal-title" class="modal-backdrop">
-        <div class="modal-card">
-          <h1>⛺ What Would You Do?</h1>
-          <p id="title-desc">
-            Pick a scene! Build a blanket fort before dinner, or get squeaky clean for bedtime in Bath Time.
-          </p>
-
-          <div class="picker-group">
-            <span class="picker-label">Choose a scene:</span>
-            <div id="scene-picker" class="picker-row"></div>
+    <main class="app-main">
+      <section class="progress-card" aria-label="Today's progress">
+        <div class="progress-card-header">
+          <div>
+            <p class="progress-eyebrow">Today&apos;s progress</p>
+            <h2 class="progress-title">Cozy mission check-in</h2>
           </div>
-
-          <div class="picker-group">
-            <span class="picker-label">Choose your kid:</span>
-            <div id="kid-picker" class="picker-row"></div>
-          </div>
-
-          <div class="picker-group">
-            <span class="picker-label">Choose your pet buddy:</span>
-            <div id="pet-picker" class="picker-row"></div>
-          </div>
-
-          <div class="btn-row">
-            <button id="btn-start" class="primary-btn" type="button">Play Timed Mode ⏰</button>
-            <button id="btn-freeplay" class="secondary-btn" type="button">Chill Free Play ☀️</button>
+          <div class="cozy-meter progress-cozy" title="Fort Cozy Meter">
+            <div class="cozy-track"><div id="hud-cozy-bar" class="cozy-fill"></div></div>
+            <span id="hud-cozy-text">0% Cozy</span>
           </div>
         </div>
-      </div>
 
-      <!-- Homework Mini-Puzzle Modal -->
-      <div id="modal-hw" class="modal-backdrop" hidden>
-        <div class="modal-card">
-          <div class="hw-meta">
-            <span id="hw-subject">Math Puzzle</span>
-            <span id="hw-progress">Question 1 of 3</span>
-          </div>
-          <p id="hw-prompt" class="hw-prompt"></p>
-          <div id="hw-choices" class="hw-choices"></div>
-          <p id="hw-hint-text" class="hw-hint" hidden></p>
-          <div class="btn-row">
-            <button id="btn-hw-hint" class="secondary-btn" type="button">💡 Ask for a Hint</button>
-            <button id="btn-hw-close" class="icon-btn" type="button">Back to Room</button>
+        <div class="progress-meta hud-center">
+          <span id="pill-fort" class="pill">⛺ Fort 0/6</span>
+          <span id="pill-table" class="pill">🖍️ Table 0/3</span>
+          <span id="pill-hw" class="pill">📘 Homework 0/3</span>
+        </div>
+        <div class="dayplan-row">
+          <span id="dayplan-current" class="dayplan-current">🗓️ Next: Wake Up</span>
+          <div class="dayplan-actions">
+            <button id="btn-dayplan-next" class="secondary-btn dayplan-btn" type="button">Next ▶</button>
+            <button id="btn-dayplan-skip" class="icon-btn dayplan-btn" type="button">Skip ⏭️</button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Brush Teeth Mini-Game Modal (Bath Time) -->
-      <div id="modal-brush" class="modal-backdrop" hidden>
-        <div class="modal-card brush-card">
-          <div class="hw-meta">
-            <span>🪥 Minty Brush Time!</span>
-            <span id="brush-progress">0 / 6 Sparkly</span>
-          </div>
-          <p class="hw-prompt">Tap or swipe the fuzzy spots to scrub every tooth minty-clean!</p>
-          <div id="teeth-grid" class="teeth-grid" aria-label="Teeth to brush"></div>
-          <div class="btn-row">
-            <button id="btn-brush-close" class="icon-btn" type="button">Back to Bathroom</button>
+      <div class="stage-wrap">
+        <canvas id="stage" width="960" height="540"></canvas>
+
+        <div id="toast" class="toast" aria-live="polite"></div>
+
+        <!-- Dad Peek-in Speech Bubble -->
+        <div id="dad-popup" class="dad-popup" hidden>
+          <p id="dad-line"></p>
+          <div id="dad-options" class="dad-options"></div>
+        </div>
+
+        <!-- Title / Quick Customize Overlay -->
+        <div id="modal-title" class="modal-backdrop">
+          <div class="modal-card modal-card-setup">
+            <div class="modal-hero">
+              <p class="modal-eyebrow">Ready for an adventure?</p>
+              <h1>⛺ What Would You Do?</h1>
+              <p id="title-desc" class="modal-lead">
+                Follow your day from morning to bedtime! Wake up, get ready, go to school, play, eat with family, and tuck in. You can skip any step.
+              </p>
+            </div>
+
+            <div class="setup-sections">
+              <section class="setup-section picker-group">
+                <span class="picker-label">Scene</span>
+                <p class="picker-help">Where should your story happen?</p>
+                <div id="scene-picker" class="picker-row"></div>
+              </section>
+
+              <section class="setup-section picker-group">
+                <span class="picker-label">Your Kid</span>
+                <p class="picker-help">Pick who you want to play as.</p>
+                <div id="kid-picker" class="picker-row"></div>
+              </section>
+
+              <section class="setup-section picker-group">
+                <span class="picker-label">Pet Buddy</span>
+                <p class="picker-help">Choose a little friend to come along.</p>
+                <div id="pet-picker" class="picker-row"></div>
+              </section>
+
+              <section class="setup-section picker-group">
+                <span class="picker-label">Backpack Color</span>
+                <p class="picker-help">Pick your favorite color for the day.</p>
+                <div id="backpack-picker" class="picker-row"></div>
+              </section>
+            </div>
+
+            <div class="btn-row setup-actions">
+              <button id="btn-start" class="primary-btn" type="button">Play Timed Mode ⏰</button>
+              <button id="btn-freeplay" class="secondary-btn" type="button">Chill Free Play ☀️</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Bedtime Story Picker Modal (Bedroom) -->
-      <div id="modal-story" class="modal-backdrop" hidden>
+        <!-- Homework Mini-Puzzle Modal -->
+        <div id="modal-hw" class="modal-backdrop" hidden>
+          <div class="modal-card">
+            <div class="hw-meta">
+              <span id="hw-subject">Math Puzzle</span>
+              <span id="hw-progress">Question 1 of 3</span>
+            </div>
+            <p id="hw-prompt" class="hw-prompt"></p>
+            <div id="hw-choices" class="hw-choices"></div>
+            <p id="hw-hint-text" class="hw-hint" hidden></p>
+            <div class="btn-row">
+              <button id="btn-hw-hint" class="secondary-btn" type="button">💡 Ask for a Hint</button>
+              <button id="btn-hw-close" class="icon-btn" type="button">Back to Room</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Brush Teeth Mini-Game Modal (Bath Time) -->
+        <div id="modal-brush" class="modal-backdrop" hidden>
+          <div class="modal-card brush-card">
+            <div class="hw-meta">
+              <span>🪥 Minty Brush Time!</span>
+              <span id="brush-progress">0 / 6 Sparkly</span>
+            </div>
+            <p class="hw-prompt">Tap or swipe the fuzzy spots to scrub every tooth minty-clean!</p>
+            <div id="teeth-grid" class="teeth-grid" aria-label="Teeth to brush"></div>
+            <div class="btn-row">
+              <button id="btn-brush-close" class="icon-btn" type="button">Back to Bathroom</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bedtime Story Picker Modal (Bedroom) -->
+        <div id="modal-story" class="modal-backdrop" hidden>
+          <div class="modal-card story-card">
+            <div class="hw-meta">
+              <span>📖 Story Time!</span>
+              <span id="story-progress">Pick Tonight’s Book</span>
+            </div>
+            <p id="story-title" class="hw-prompt">Which bedtime story sounds best tonight?</p>
+            <div id="story-page-emoji" class="story-emoji" aria-hidden="true">📚</div>
+            <p id="story-page-text" class="story-text">Choose a book to begin your bedtime adventure.</p>
+            <div id="story-choices" class="dad-options"></div>
+            <p id="story-blurb" class="hw-hint" hidden></p>
+            <div class="btn-row">
+              <button id="btn-story-next" class="secondary-btn" type="button" hidden>Next Page ➡️</button>
+              <button id="btn-story-close" class="primary-btn" type="button">Back to Bedroom</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dinner Mini-Sequence Modal -->
+        <div id="modal-dinner" class="modal-backdrop" hidden>
+          <div class="modal-card dinner-card">
+            <canvas id="cafeteria-view" width="800" height="260" aria-label="School cafeteria with a lunch counter and picnic tables" role="img"></canvas>
+            <div class="hw-meta">
+              <span id="dinner-title">🍽️ Dinner with Family</span>
+              <span id="dinner-progress">Step 1 of 3</span>
+            </div>
+            <p id="dinner-prompt" class="hw-prompt">Help get dinner ready!</p>
+            <div id="dinner-emoji" class="story-emoji" aria-hidden="true">🍽️</div>
+            <p id="dinner-line" class="story-text">Everyone is at the table.</p>
+            <div id="dinner-choices" class="dad-options"></div>
+            <div class="btn-row">
+              <button id="btn-dinner-close" class="primary-btn" type="button" hidden>Yum! Back to Room</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Day Plan Modal -->
+      <div id="modal-dayplan" class="modal-backdrop" hidden>
         <div class="modal-card">
           <div class="hw-meta">
-            <span>📖 Story Time!</span>
-            <span>Pick Tonight’s Book</span>
+            <span>🗓️ My Day Plan</span>
+            <span id="dayplan-progress">Step 1 / 12</span>
           </div>
-          <p class="hw-prompt">Which bedtime story sounds best tonight?</p>
-          <div id="story-choices" class="dad-options"></div>
-          <p id="story-blurb" class="hw-hint" hidden></p>
+          <p class="hw-prompt">Follow the day in order, or skip any step you want.</p>
+          <div id="dayplan-list" class="dayplan-list"></div>
           <div class="btn-row">
-            <button id="btn-story-close" class="primary-btn" type="button">Back to Bedroom</button>
+            <button id="btn-dayplan-close" class="primary-btn" type="button">Back to Game</button>
           </div>
         </div>
       </div>
 
       <!-- End-of-Afternoon Report Card -->
-      <div id="modal-end" class="modal-backdrop" hidden>
-        <div class="modal-card">
-          <h2 id="end-title">🏰 Grand Blanket Fort Architect!</h2>
-          <p id="end-subtitle"></p>
-          <div id="end-stats" class="stats-grid"></div>
-          <div class="btn-row">
-            <button id="btn-end-free" class="primary-btn" type="button">Keep Playing in Fort ⛺</button>
-            <button id="btn-end-again" class="secondary-btn" type="button">Play Another Afternoon 🔄</button>
+        <div id="modal-end" class="modal-backdrop" hidden>
+          <div class="modal-card">
+            <h2 id="end-title">🏰 Grand Blanket Fort Architect!</h2>
+            <p id="end-subtitle"></p>
+            <div id="end-stats" class="stats-grid"></div>
+            <div class="btn-row">
+              <button id="btn-end-free" class="primary-btn" type="button">Keep Playing in Fort ⛺</button>
+              <button id="btn-end-again" class="secondary-btn" type="button">Play Another Afternoon 🔄</button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <p id="controls-strip" class="controls-strip">
-      Click or drag fort pieces &amp; art supplies • Click the cookie jar 🍪 for speed zoomies • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>, interact with <strong>Space</strong>
-    </p>
+      <p id="controls-strip" class="controls-strip controls-hint">
+        Tap or drag fort pieces and art supplies. Tap the cookie jar for a speed boost.
+      </p>
+    </main>
+
+    <nav class="bottom-bar" aria-label="Main actions">
+      <div class="bottom-bar-inner">
+        <button id="btn-scene" class="bottom-btn bottom-btn-secondary" type="button" title="Switch scene">🛁 Bath Time</button>
+        <button id="btn-ring" class="bottom-btn bottom-btn-primary" type="button">🔔 Finish</button>
+      </div>
+    </nav>
   </div>
 
   <script type="module" src="game.js"></script>

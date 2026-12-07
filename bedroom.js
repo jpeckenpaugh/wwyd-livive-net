@@ -7,16 +7,20 @@ export const BED_ZONES = {
   BOOKSHELF: { x: 568, y: 176, w: 112, h: 170 },
   DESK: { x: 700, y: 320, w: 126, h: 118 },
   BACKPACK: { x: 742, y: 368, w: 54, h: 66 },
+  WARDROBE: { x: 700, y: 170, w: 90, h: 140 },
   DOOR: { x: 855, y: 120, w: 86, h: 224 },
 };
 
-export function createBedState() {
+export function createBedState(backpackColor = null) {
   return {
     toys: BEDROOM_TOYS.map((t) => ({ ...t, x: t.startX, y: t.startY, tidied: false })),
     starLampOn: false,
     backpackPacked: false,
+    backpackColor,
     storyRead: false,
     chosenStory: null,
+    storyPage: 0,
+    storyChoice: null,
     inBed: false,
     petOnBed: false,
   };
@@ -76,6 +80,15 @@ export function findBedInteractable(state, x, y) {
       type: 'toggleLamp',
       label: bed.starLampOn ? 'Turn Off Star Projector' : 'Turn On Star Projector ✨',
       walkX: 330,
+    };
+  }
+
+  // Wardrobe / Get Dressed
+  if (hitRect(x, y, BED_ZONES.WARDROBE, 8)) {
+    return {
+      type: 'getDressed',
+      label: state.kid?.outfitMode === 'school' ? 'Already dressed for school ✓' : 'Get Dressed for School 👕',
+      walkX: 740,
     };
   }
 
@@ -378,6 +391,16 @@ export function drawBedScene(ctx, state, drawKid, drawPet) {
   ctx.font = 'bold 11px Fredoka, system-ui, sans-serif';
   ctx.fillText(bed.storyRead ? 'STORIES ✓' : 'STORIES 📖', BED_ZONES.BOOKSHELF.x + 56, BED_ZONES.BOOKSHELF.y + 142);
 
+  // Wardrobe
+  const wd = BED_ZONES.WARDROBE;
+  ctx.fillStyle = '#a16207';
+  roundRect(ctx, wd.x, wd.y, wd.w, wd.h, 8); ctx.fill();
+  ctx.fillStyle = '#d97706';
+  roundRect(ctx, wd.x+6, wd.y+8, wd.w-12, wd.h-16, 6); ctx.fill();
+  ctx.fillStyle = '#fef3c7';
+  ctx.font = 'bold 11px Fredoka, system-ui, sans-serif'; ctx.textAlign='center';
+  ctx.fillText(state.kid?.outfitMode === 'school' ? 'DRESSED ✓' : 'GET DRESSED', wd.x+wd.w/2, wd.y+wd.h+16);
+
   // Study Desk + School Backpack
   ctx.fillStyle = '#b07d4f';
   roundRect(ctx, BED_ZONES.DESK.x, BED_ZONES.DESK.y, 126, 16, 6);
@@ -388,17 +411,44 @@ export function drawBedScene(ctx, state, drawKid, drawPet) {
 
   // School Backpack sitting under/beside desk
   const bp = BED_ZONES.BACKPACK;
-  ctx.fillStyle = bed.backpackPacked ? '#10b981' : '#ef4444';
+  const bag = bed.backpackColor || { color: '#3b82f6', accent: '#93c5fd', pocket: '#1d4ed8' };
+  ctx.fillStyle = bag.color;
   roundRect(ctx, bp.x, bp.y, bp.w, bp.h, 14);
   ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  // straps
+  ctx.strokeStyle = bag.accent;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(bp.x + 14, bp.y + 4);
+  ctx.quadraticCurveTo(bp.x + 10, bp.y - 10, bp.x + 18, bp.y - 10);
+  ctx.moveTo(bp.x + bp.w - 14, bp.y + 4);
+  ctx.quadraticCurveTo(bp.x + bp.w - 10, bp.y - 10, bp.x + bp.w - 18, bp.y - 10);
+  ctx.stroke();
+  // pocket
+  ctx.fillStyle = bag.pocket || 'rgba(0,0,0,0.16)';
   roundRect(ctx, bp.x + 9, bp.y + 30, bp.w - 18, 22, 7);
   ctx.fill();
-  // Zip / badge
+  ctx.fillStyle = bag.accent;
+  ctx.fillRect(bp.x + bp.w / 2 - 5, bp.y + 36, 10, 3);
+  // packed check overlay
+  if (bed.backpackPacked) {
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(bp.x + bp.w - 6, bp.y + 10, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✓', bp.x + bp.w - 6, bp.y + 11);
+  }
+  // badge
   ctx.fillStyle = '#fef08a';
   ctx.font = 'bold 12px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(bed.backpackPacked ? 'READY ✓' : 'PACK 🎒', bp.x + bp.w / 2, bp.y - 6);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(bed.backpackPacked ? 'READY!' : 'PACK ME', bp.x + bp.w / 2, bp.y - 6);
 
   // ---------- Cozy Bed (left) ----------
   // Wooden headboard & frame

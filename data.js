@@ -1,4 +1,4 @@
-// Game data for After School: Blanket Fort HQ
+// Game data for What Would You Do?
 
 export const KID_PRESETS = [
   {
@@ -87,6 +87,13 @@ export const PARENT_TONES = [
   { skin: '#d89b68', hair: '#2c1b12' },
   { skin: '#a86b3e', hair: '#1f1712' },
   { skin: '#7c4a2d', hair: '#18181b' },
+];
+
+export const BACKPACK_COLORS = [
+  { id: 'blue', name: 'Ocean Blue', color: '#3b82f6', accent: '#93c5fd', pocket: '#1d4ed8' },
+  { id: 'pink', name: 'Bubble Pink', color: '#ec4899', accent: '#f9a8d4', pocket: '#be185d' },
+  { id: 'purple', name: 'Galaxy Purple', color: '#8b5cf6', accent: '#c4b5fd', pocket: '#6d28d9' },
+  { id: 'green', name: 'Forest Green', color: '#10b981', accent: '#6ee7b7', pocket: '#047857' },
 ];
 
 // Pieces the player gathers/drags around the room to build their Blanket Fort
@@ -236,18 +243,19 @@ export const DAD_CHECKINS = {
     ],
   },
   allGood: {
-    line: 'Table clear AND homework done?! You’re a legend. Need an extra cookie for the fort?',
+    line: 'Table clear AND homework done?! You’re a legend. Ready to eat dinner with us?',
     options: [
-      { id: 'cookie', label: 'Yes please! 🍪', effect: 'cookie' },
+      { id: 'dinner', label: 'Yes! Dinner with family 🍽️', effect: 'dinner' },
+      { id: 'cookie', label: 'One cookie first! 🍪', effect: 'cookie' },
       { id: 'showFort', label: 'Inspect Fort HQ!', effect: 'showFort' },
     ],
   },
 };
 
-// ---------- Scene 2: Bath Time ----------
-
 export const SCENES = [
-  { id: 'fort', label: '⛺ Blanket Fort', room: 'Living Room' },
+  { id: 'fort', label: '⛺ Living Room', room: 'Living Room' },
+  { id: 'playground', label: '🛝 Playground', room: 'Playground' },
+  { id: 'school', label: '🏫 School', room: 'School' },
   { id: 'bath', label: '🛁 Bath Time', room: 'Bathroom' },
   { id: 'bed', label: '🛏️ Bedroom', room: 'Bedtime' },
 ];
@@ -319,17 +327,86 @@ export const BEDTIME_STORIES = [
   {
     id: 'spacecat',
     title: '🚀 Captain Whiskers in Space',
-    blurb: 'A brave tabby cat builds a cardboard rocket, discovers a planet made of yarn, and naps on a warm moonbeam.',
+    pages: [
+      {
+        emoji: '🚀🐱',
+        text: 'Captain Whiskers the cat found a cardboard box. "This is not a box," she said. "This is a rocket ship!"',
+      },
+      {
+        emoji: '🧶🪐',
+        text: 'She zoomed to a planet made of giant yarn balls. A space mouse waved and squeaked, "Want to race?"',
+        choices: [
+          { label: 'Race the space mouse! 🏁', next: 2, reaction: 'Whiskers zoomed super fast!' },
+          { label: 'Ask to explore together 🤝', next: 3, reaction: 'Teamwork makes space cozy!' },
+        ],
+      },
+      {
+        emoji: '🏁🌟',
+        text: 'Whiskers raced around a yarn ring and won by a whisker! The space mouse cheered and gave her a shiny sticker.',
+        ending: 'Captain Whiskers curled up on a warm moonbeam, purring proudly. The end. 🌙',
+      },
+      {
+        emoji: '🧭✨',
+        text: 'Whiskers and the space mouse explored together and found a secret cave full of glow-in-the-dark yarn.',
+        ending: 'They built a cozy yarn nest and watched the stars twinkle. Best space adventure ever. 🌙',
+      },
+    ],
   },
   {
     id: 'dragon',
     title: '🐉 The Dragon Who Sneezed Confetti',
-    blurb: 'Barnaby the little green dragon couldn’t breathe fire—only rainbow sparkles—and became the kingdom’s best party planner!',
+    pages: [
+      {
+        emoji: '🐉🎈',
+        text: 'Barnaby the little dragon wanted to breathe fire like the big dragons. But every time he tried... ACHOO! Confetti!',
+      },
+      {
+        emoji: '😕🌈',
+        text: 'A village birthday party was about to be ruined because the balloons would not blow up. Barnaby had an idea.',
+        choices: [
+          { label: 'Help with a confetti sneeze! 🎊', next: 2, reaction: 'Achoo! Sparkly confetti everywhere!' },
+          { label: 'Try one more tiny fire puff 🔥', next: 3, reaction: 'He tried... but got glitter instead!' },
+        ],
+      },
+      {
+        emoji: '🎉🥳',
+        text: 'Barnaby sneezed a rainbow storm of confetti! The balloons popped up, the music started, and everyone laughed with joy.',
+        ending: 'Barnaby became the kingdom’s official Party Dragon. The end. 🌙',
+      },
+      {
+        emoji: '✨🎂',
+        text: 'A tiny puff came out with glittery sparkles that lit the birthday candles perfectly. Everyone clapped!',
+        ending: 'Barnaby learned his special sparkle was exactly what the world needed. The end. 🌙',
+      },
+    ],
   },
   {
     id: 'treehouse',
     title: '🌳 The Secret Treehouse Map',
-    blurb: 'Two friends follow glowing fireflies up an oak tree and find a library where every book whispers its own sound effects.',
+    pages: [
+      {
+        emoji: '🗺️🌳',
+        text: 'Two friends found an old map in a library book. It pointed to a giant oak tree behind the playground.',
+      },
+      {
+        emoji: '✨🪜',
+        text: 'Fireflies formed a glowing arrow up the tree trunk. At the top was a tiny door with two buttons: blue and gold.',
+        choices: [
+          { label: 'Press the blue button 🔵', next: 2, reaction: 'The treehouse filled with ocean sounds!' },
+          { label: 'Press the gold button 🟡', next: 3, reaction: 'The treehouse lit up like a star!' },
+        ],
+      },
+      {
+        emoji: '🌊📚',
+        text: 'Inside, the books whispered ocean stories and the floor felt like a gentle boat. A friendly owl read aloud.',
+        ending: 'The friends promised to visit the Secret Treehouse every weekend. The end. 🌙',
+      },
+      {
+        emoji: '⭐📖',
+        text: 'Inside, the ceiling became a star map. Every book glowed when opened and told a story with funny sound effects.',
+        ending: 'The friends giggled until they got sleepy, then climbed down under the moon. The end. 🌙',
+      },
+    ],
   },
 ];
 
@@ -358,3 +435,139 @@ export const BEDROOM_CHECKINS = {
     ],
   },
 };
+
+// ---------- Playground ----------
+
+export const PLAYGROUND_ACTIVITIES = [
+  { id: 'slide', label: 'Slide', x: 170, y: 280, w: 120, h: 160, emoji: '🛝' },
+  { id: 'swing', label: 'Swings', x: 390, y: 250, w: 150, h: 190, emoji: '🎠' },
+  { id: 'sandbox', label: 'Sandbox', x: 620, y: 360, w: 170, h: 90, emoji: '🏖️' },
+];
+
+export const PLAYGROUND_CHECKINS = {
+  start: {
+    line: "Playtime! Want to try the slide, swings, or sandbox before we head out?",
+    options: [
+      { id: 'play', label: 'Let’s play! 🛝', effect: 'showPlayground' },
+      { id: 'moreTime', label: 'Five more minutes please!', effect: 'time' },
+    ],
+  },
+  allDone: {
+    line: 'You played on everything! What a fun playground day. Ready for the next adventure?',
+    options: [
+      { id: 'goSchool', label: 'Let’s go to school! 🏫', effect: 'goSchool' },
+      { id: 'goHome', label: 'Drive home 🚗', effect: 'driveHome' },
+    ],
+  },
+};
+
+// ---------- School / Teacher ----------
+
+export const SCHOOL_ACTIVITIES = [
+  { id: 'board', label: 'Chalkboard', x: 250, y: 170, w: 220, h: 130, emoji: '🧑‍🏫' },
+  { id: 'desk', label: 'My Desk', x: 420, y: 350, w: 150, h: 90, emoji: '📚' },
+  { id: 'cubby', label: 'Backpack Cubby', x: 760, y: 300, w: 110, h: 150, emoji: '🎒' },
+];
+
+export const TEACHER_PROMPTS = [
+  {
+    id: 'kindness',
+    line: 'Teacher: "Good morning! What is a kind thing to do when a classmate drops their crayons?"',
+    choices: [
+      { label: 'Help pick them up 🤝', correct: true, reply: 'Teacher: "Exactly! Kindness makes our class awesome."' },
+      { label: 'Laugh and walk away', correct: false, reply: 'Teacher: "Hmm, let’s try a kinder choice next time."' },
+      { label: 'Hide them', correct: false, reply: 'Teacher: "Not quite. Helping is the kind move."' },
+    ],
+  },
+  {
+    id: 'spelling',
+    line: 'Teacher: "Spelling time! Which word is spelled correctly?"',
+    choices: [
+      { label: 'frend', correct: false, reply: 'Teacher: "Close! Try again: friend."' },
+      { label: 'friend', correct: true, reply: 'Teacher: "Yes! F-R-I-E-N-D. Great job!"' },
+      { label: 'freind', correct: false, reply: 'Teacher: "Almost. The correct spelling is friend."' },
+    ],
+  },
+  {
+    id: 'math',
+    line: 'Teacher: "Math warm-up: If you have 5 crayons and get 3 more, how many do you have?"',
+    choices: [
+      { label: '7', correct: false, reply: 'Teacher: "So close! 5 + 3 = 8."' },
+      { label: '8', correct: true, reply: 'Teacher: "Perfect! 5 + 3 = 8."' },
+      { label: '9', correct: false, reply: 'Teacher: "A little high. 5 + 3 = 8."' },
+    ],
+  },
+];
+
+export const SCHOOL_CHECKINS = {
+  start: {
+    line: 'Teacher: "Welcome to class! Hang up your backpack and come say hi."',
+    options: [
+      { id: 'hi', label: 'Hi Teacher! 👋', effect: 'teacherTalk' },
+      { id: 'moreTime', label: 'I need a second...', effect: 'time' },
+    ],
+  },
+  done: {
+    line: 'Teacher: "Great school day! Your backpack is ready. Time to head home."',
+    options: [
+      { id: 'driveHome', label: 'Drive home with parents 🚗', effect: 'driveHome' },
+      { id: 'play', label: 'Playground first 🛝', effect: 'goPlayground' },
+    ],
+  },
+};
+
+// ---------- Dinner ----------
+
+export const DINNER_STEPS = [
+  { id: 'set', label: 'Set the plates 🍽️', doneLabel: 'Plates set!' },
+  { id: 'serve', label: 'Serve the food 🥘', doneLabel: 'Food served!' },
+  { id: 'eat', label: 'Eat with parents 🍝', doneLabel: 'Yummy dinner!' },
+];
+
+export const DINNER_LINES = [
+  'Mom: "How was your day? My favorite part was seeing you."',
+  'Dad: "I love family dinner. What made you smile today?"',
+  'Mom: "You worked hard today. I am proud of you."',
+  'Dad: "Pass the giggles please! ...and maybe the noodles."',
+];
+
+export const BREAKFAST_STEPS = [
+  { id: 'set', label: 'Set breakfast table 🥣', doneLabel: 'Table set!' },
+  { id: 'serve', label: 'Pour cereal & fruit 🍓', doneLabel: 'Breakfast served!' },
+  { id: 'eat', label: 'Eat breakfast with parents 🥞', doneLabel: 'Yummy breakfast!' },
+];
+
+export const LUNCH_STEPS = [
+  { id: 'tray', label: 'Get lunch tray 🍎', doneLabel: 'Tray ready!' },
+  { id: 'sit', label: 'Sit with friends 🧃', doneLabel: 'Found a seat!' },
+  { id: 'eat', label: 'Eat lunch 🥪', doneLabel: 'Lunch finished!' },
+];
+
+export const MEAL_LINES = {
+  breakfast: [
+    'Mom: "Good morning! Pancakes or cereal today?"',
+    'Dad: "A good breakfast helps your brain for school!"',
+    'Mom: "Don\'t forget a sip of water too."',
+  ],
+  lunch: [
+    'Teacher: "Enjoy your lunch, everyone!"',
+    'Friend: "Want to sit together?"',
+    'You: "This sandwich is perfect after recess planning!"',
+  ],
+};
+
+export const DAY_PLAN = [
+  { id: 'wake', label: 'Wake Up', scene: 'bed', hint: 'Wake up in your bedroom.' },
+  { id: 'ready', label: 'Get Ready', scene: 'bath', hint: 'Brush teeth and wash up.' },
+  { id: 'dress', label: 'Get Dressed', scene: 'bed', hint: 'Change into school clothes.' },
+  { id: 'breakfast', label: 'Breakfast', scene: 'fort', hint: 'Eat breakfast with parents.' },
+  { id: 'drive_school', label: 'Drive to School', scene: 'school', hint: 'Buckle up and go to school.' },
+  { id: 'school', label: 'School Time', scene: 'school', hint: 'Teacher, desk, and cubby.' },
+  { id: 'lunch', label: 'Lunch', scene: 'school', hint: 'Eat lunch at school.' },
+  { id: 'playground', label: 'Recess', scene: 'playground', hint: 'Play on the playground.' },
+  { id: 'drive_home', label: 'Drive Home', scene: 'fort', hint: 'Drive back home.' },
+  { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', hint: 'Eat dinner with parents and relax.' },
+  { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', hint: 'Bath/PJs if you want.' },
+  { id: 'bedtime', label: 'Bedtime', scene: 'bed', hint: 'Story and tuck in.' },
+];
+

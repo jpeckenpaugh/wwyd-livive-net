@@ -11,6 +11,16 @@ import {
   MOM_CHECKINS,
   BEDTIME_STORIES,
   BEDROOM_CHECKINS,
+  BACKPACK_COLORS,
+  PLAYGROUND_CHECKINS,
+  SCHOOL_CHECKINS,
+  TEACHER_PROMPTS,
+  DINNER_STEPS,
+  DINNER_LINES,
+  BREAKFAST_STEPS,
+  LUNCH_STEPS,
+  MEAL_LINES,
+  DAY_PLAN,
 } from './data.js';
 import {
   BATH_ZONES,
@@ -30,6 +40,19 @@ import {
   drawBedToyIcon,
   drawBedScene,
 } from './bedroom.js';
+import {
+  createPlaygroundState,
+  getPlaygroundScore,
+  findPlaygroundInteractable,
+  drawPlaygroundScene,
+} from './playground.js';
+import {
+  createSchoolState,
+  getSchoolScore,
+  findSchoolInteractable,
+  drawSchoolScene,
+  drawCafeteria,
+} from './school.js';
 
 const W = 960;
 const H = 540;
@@ -60,12 +83,21 @@ const ui = {
   btnSound: document.getElementById('btn-sound'),
   btnRing: document.getElementById('btn-ring'),
   btnRestart: document.getElementById('btn-restart'),
+  btnDayplan: document.getElementById('btn-dayplan'),
+  btnDayplanNext: document.getElementById('btn-dayplan-next'),
+  btnDayplanSkip: document.getElementById('btn-dayplan-skip'),
+  dayplanCurrent: document.getElementById('dayplan-current'),
+  dayplanModal: document.getElementById('modal-dayplan'),
+  dayplanList: document.getElementById('dayplan-list'),
+  dayplanProgress: document.getElementById('dayplan-progress'),
+  btnDayplanClose: document.getElementById('btn-dayplan-close'),
   controlsStrip: document.getElementById('controls-strip'),
   // Title modal
   titleModal: document.getElementById('modal-title'),
   scenePicker: document.getElementById('scene-picker'),
   kidPicker: document.getElementById('kid-picker'),
   petPicker: document.getElementById('pet-picker'),
+  backpackPicker: document.getElementById('backpack-picker'),
   btnStart: document.getElementById('btn-start'),
   btnFreePlay: document.getElementById('btn-freeplay'),
   // Homework modal
@@ -84,9 +116,23 @@ const ui = {
   btnBrushClose: document.getElementById('btn-brush-close'),
   // Bedtime story modal
   storyModal: document.getElementById('modal-story'),
+  storyProgress: document.getElementById('story-progress'),
+  storyTitle: document.getElementById('story-title'),
+  storyPageEmoji: document.getElementById('story-page-emoji'),
+  storyPageText: document.getElementById('story-page-text'),
   storyChoices: document.getElementById('story-choices'),
   storyBlurb: document.getElementById('story-blurb'),
+  btnStoryNext: document.getElementById('btn-story-next'),
   btnStoryClose: document.getElementById('btn-story-close'),
+  // Dinner modal
+  dinnerModal: document.getElementById('modal-dinner'),
+  dinnerTitle: document.getElementById('dinner-title'),
+  dinnerProgress: document.getElementById('dinner-progress'),
+  dinnerPrompt: document.getElementById('dinner-prompt'),
+  dinnerEmoji: document.getElementById('dinner-emoji'),
+  dinnerLine: document.getElementById('dinner-line'),
+  dinnerChoices: document.getElementById('dinner-choices'),
+  btnDinnerClose: document.getElementById('btn-dinner-close'),
   // Dad speech bubble
   dadPopup: document.getElementById('dad-popup'),
   dadLine: document.getElementById('dad-line'),
@@ -105,7 +151,7 @@ function pickRandomParentTone() {
 }
 
 const state = {
-  scene: 'fort', // 'fort' | 'bath' | 'bed'
+  scene: 'fort', // 'fort' | 'bath' | 'bed' | 'playground' | 'school'
   mode: 'title', // 'title' | 'playing' | 'freeplay' | 'ended'
   paused: false,
   timeLeft: TOTAL_TIME,
@@ -113,8 +159,14 @@ const state = {
   kidPreset: KID_PRESETS[0],
   petPreset: PET_PRESETS[0],
   parentTone: pickRandomParentTone(),
+  backpackColor: BACKPACK_COLORS[0],
   bath: createBathState(),
-  bed: createBedState(),
+  bed: createBedState(BACKPACK_COLORS[0]),
+  playground: createPlaygroundState(),
+  school: createSchoolState(),
+  dinner: { active: false, step: 0, done: false, log: [] },
+  car: { active: false, phase: 'idle', timer: 0, destination: null },
+  dayPlan: DAY_PLAN.map((s, i) => ({ ...s, status: i === 0 ? 'current' : 'todo' })),
   kid: {
     x: 340,
     y: FLOOR_Y,
@@ -126,6 +178,7 @@ const state = {
     inFort: false,
     boostTimer: 0,
     pendingAction: null,
+    outfitMode: 'pajamas',
   },
   pet: {
     x: 420,
@@ -271,37 +324,47 @@ function resetGame(mode = 'playing') {
   state.pointer.dragging = null;
   state.parentTone = pickRandomParentTone();
   state.bath = createBathState();
-  state.bed = createBedState();
+  state.bed = createBedState(state.backpackColor);
+  state.playground = createPlaygroundState();
+  state.school = createSchoolState();
+  state.dinner = { active: false, step: 0, done: false, log: [] };
+  state.breakfast = { active:false, step:0, done:false, log:[] };
+  state.lunch = { active:false, step:0, done:false, log:[] };
+  state.car = { active: false, phase: 'idle', timer: 0, destination: null };
+  state.pendingDayEntry = false;
+  state.dayPlan = DAY_PLAN.map((s, i) => ({ ...s, status: i === 0 ? 'current' : 'todo' }));
+
+  // scene-specific starting positions
+  if (state.scene === 'playground') { state.kid.x = 120; state.pet.x = 170; }
+  if (state.scene === 'school') { state.kid.x = 140; state.pet.x = 190; }
+  if (state.scene === 'bath') { state.kid.x = 360; state.pet.x = 430; }
+  if (state.scene === 'bed') {
+    state.kid.x = 120; state.pet.x = 200;
+    // morning start: in bed in pajamas if wake step is current
+    const wake = state.dayPlan?.find(s=>s.id==='wake');
+    if (wake && wake.status === 'current') { state.bed.inBed = true; state.kid.outfitMode = 'pajamas'; }
+  }
 
   ui.titleModal.hidden = true;
   ui.hwModal.hidden = true;
   ui.brushModal.hidden = true;
   ui.storyModal.hidden = true;
+  if (ui.dinnerModal) ui.dinnerModal.hidden = true;
   ui.dadPopup.hidden = true;
   ui.endModal.hidden = true;
 
   updateHud();
+  updateDayPlanUI();
   if (state.scene === 'bath') {
-    showToast(
-      mode === 'freeplay'
-        ? 'Free Play Bath Time! Pop bubbles, splash toys, brush teeth & get cozy.'
-        : 'Take a bubble bath, use the restroom, wash hands, brush teeth & grab cozy PJs!',
-      3.8
-    );
+    showToast(mode === 'freeplay' ? 'Free Play Bath Time! Pop bubbles, brush teeth & get cozy.' : 'Take a bubble bath, use the restroom, wash hands, brush teeth & grab cozy PJs!', 3.8);
   } else if (state.scene === 'bed') {
-    showToast(
-      mode === 'freeplay'
-        ? 'Free Play Bedroom! Turn on the star lamp, pick a story, and tuck into bed.'
-        : 'Tidy your floor toys, pack your backpack, pick a story & turn on the star lamp!',
-      3.8
-    );
+    showToast(mode === 'freeplay' ? 'Free Play Bedroom! Turn on the star lamp, pick a story, and tuck into bed.' : 'Tidy toys, pack your backpack, pick a story & turn on the star lamp!', 3.8);
+  } else if (state.scene === 'playground') {
+    showToast('Playground time! Try the slide, swings, and sandbox. 🚗 Car can drive you to school or home.', 3.8);
+  } else if (state.scene === 'school') {
+    showToast('School day! Say hi to the teacher, do desk work, and put your backpack in the cubby.', 3.8);
   } else {
-    showToast(
-      mode === 'freeplay'
-        ? 'Free Play! Build your fort, pet your buddy, and hang out.'
-        : 'Build your Blanket Fort, clear the table & finish homework before dinner!',
-      3.6
-    );
+    showToast(mode === 'freeplay' ? 'Free Play! Build your fort, pet your buddy, and hang out.' : 'Build your Blanket Fort, clear the table & finish homework before dinner!', 3.6);
   }
 }
 
@@ -322,7 +385,13 @@ function getClearedMessCount() {
   return state.tableMess.filter((m) => m.cleared).length;
 }
 
+function nextScene() {
+  const index = SCENES.findIndex((scene) => scene.id === state.scene);
+  return SCENES[(index + 1) % SCENES.length];
+}
+
 function updateHud() {
+  ui.btnScene.textContent = nextScene().label;
   if (state.mode === 'freeplay') {
     ui.timer.textContent = '☀️ Free Play';
   } else {
@@ -354,10 +423,9 @@ function updateHud() {
     ui.pillHw.textContent = brushDone ? '🪥 Teeth Sparkly ✓' : '🪥 Brush Teeth';
     ui.pillHw.classList.toggle('done', brushDone);
 
-    ui.btnScene.textContent = '🛏️ Bedroom';
     ui.btnRing.textContent = '🌙 Bedtime';
     ui.controlsStrip.innerHTML =
-      'Click or drag bath toys into the tub • Pop floating bubbles 🫧 • Brush teeth at the mirror • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>';
+      'Tap or drag bath toys into the tub • Pop floating bubbles 🫧 • Brush teeth at the mirror';
     return;
   }
 
@@ -377,10 +445,42 @@ function updateHud() {
     ui.pillHw.textContent = b.storyRead ? '📖 Story ✓' : '📖 Pick Story';
     ui.pillHw.classList.toggle('done', b.storyRead);
 
-    ui.btnScene.textContent = '⛺ Living Room';
     ui.btnRing.textContent = '🌙 Lights Out';
     ui.controlsStrip.innerHTML =
-      'Click or drag toys into the Toy Chest • Click the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
+      'Tap or drag toys into the Toy Chest • Tap the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
+    return;
+  }
+
+  if (state.scene === 'playground') {
+    const pg = state.playground;
+    const score = getPlaygroundScore(pg);
+    ui.cozyBar.style.width = `${score}%`;
+    ui.cozyText.textContent = `${score}% Play`;
+    const done = Object.values(pg.played).filter(Boolean).length;
+    ui.pillFort.textContent = `🛝 Play ${done}/3`;
+    ui.pillFort.classList.toggle('done', done === 3);
+    ui.pillTable.textContent = done === 3 ? '🚗 Ready to go!' : '🚗 Car is here';
+    ui.pillTable.classList.toggle('done', done === 3);
+    ui.pillHw.textContent = '🏫 School next';
+    ui.pillHw.classList.toggle('done', false);
+    ui.btnRing.textContent = '🚗 Drive Home';
+    ui.controlsStrip.innerHTML = 'Tap the slide, swings, or sandbox to play • Tap the car to drive home • Walk to the gate for school 🏫';
+    return;
+  }
+
+  if (state.scene === 'school') {
+    const sc = state.school;
+    const score = getSchoolScore(sc);
+    ui.cozyBar.style.width = `${score}%`;
+    ui.cozyText.textContent = `${score}% School Day`;
+    ui.pillFort.textContent = sc.teacherSolved ? '👩‍🏫 Teacher ✓' : '👩‍🏫 Teacher';
+    ui.pillFort.classList.toggle('done', sc.teacherSolved);
+    ui.pillTable.textContent = sc.deskDone ? '📚 Desk ✓' : '📚 Desk Work';
+    ui.pillTable.classList.toggle('done', sc.deskDone);
+    ui.pillHw.textContent = sc.cubbyDone ? '🎒 Cubby ✓' : '🎒 Cubby';
+    ui.pillHw.classList.toggle('done', sc.cubbyDone);
+    ui.btnRing.textContent = !state.lunch?.done ? '🥪 Lunch' : '🚗 Drive Home';
+    ui.controlsStrip.innerHTML = 'Talk to the teacher, do your desk work, and hang your backpack in the cubby • Use Lunch button for lunch break • Car goes home 🚗';
     return;
   }
 
@@ -401,10 +501,11 @@ function updateHud() {
   ui.pillHw.textContent = `📘 Homework ${hwDone}/${state.homework.total}`;
   ui.pillHw.classList.toggle('done', state.homework.done);
 
-  ui.btnScene.textContent = '🛁 Bath Time';
-  ui.btnRing.textContent = '🔔 Dinner';
+  if (!state.breakfast?.done) ui.btnRing.textContent = '🥞 Breakfast';
+  else if (!state.dinner?.done) ui.btnRing.textContent = '🍽️ Dinner';
+  else ui.btnRing.textContent = '🔔 Finish Day';
   ui.controlsStrip.innerHTML =
-    'Click or drag fort pieces &amp; art supplies • Click the cookie jar 🍪 for speed zoomies • Walk with <strong>A / D</strong> or <strong>Arrow Keys</strong>, interact with <strong>Space</strong>';
+    'Tap or drag fort pieces &amp; art supplies • Tap the cookie jar 🍪 for speed zoomies • Use Day Plan for next step';
 }
 
 // ---------- Actions ----------
@@ -639,6 +740,8 @@ function renderTeethGrid() {
       renderTeethGrid();
       if (teeth.every(Boolean)) {
         state.bath.teethBrushed = true;
+        markDayStepDone('ready');
+        if (state.bath.bathTaken && state.bath.pajamasOn) markDayStepDone('evening_bath');
         updateHud();
         setTimeout(() => {
           ui.brushModal.hidden = true;
@@ -704,6 +807,17 @@ function toggleStarLamp() {
   updateHud();
 }
 
+function getDressedForSchool() {
+  if (state.kid.outfitMode === 'school') { showToast('You are already dressed for school! 👕', 1.8); return; }
+  state.kid.outfitMode = 'school';
+  sfx.sparkle();
+  spawnParticles(state.kid.x + 20, state.kid.y - 60, '#60a5fa', 16, 'spark');
+  showToast('Changed into school clothes! Ready for the day. 👕🎒', 2.6);
+  markDayStepDone('dress');
+  markDayStepDone('wake');
+  updateHud();
+}
+
 function toggleInBed() {
   state.bed.inBed = !state.bed.inBed;
   sfx.poof();
@@ -712,18 +826,30 @@ function toggleInBed() {
     state.kid.targetX = null;
     showToast('🛏️ Tucked under the cozy quilt! Click anywhere to hop out.', 2.6);
   } else {
-    showToast('Hopped out of bed!', 1.6);
+    showToast('Hopped out of bed! Good morning!', 1.8);
+    markDayStepDone('wake');
   }
   updateHud();
 }
 
 function openStoryPicker() {
   state.paused = true;
-  ui.storyBlurb.hidden = !state.bed.chosenStory;
-  if (state.bed.chosenStory) {
-    ui.storyBlurb.textContent = `📖 ${state.bed.chosenStory.blurb}`;
-  }
+  ui.storyModal.hidden = false;
+  ui.btnStoryNext.hidden = true;
+  ui.storyBlurb.hidden = true;
+  renderStoryPicker();
+}
+
+function renderStoryPicker() {
+  state.bed.storyPage = 0;
+  state.bed.storyChoice = null;
+  ui.storyProgress.textContent = 'Pick Tonight’s Book';
+  ui.storyTitle.textContent = 'Which bedtime story sounds best tonight?';
+  ui.storyPageEmoji.textContent = '📚';
+  ui.storyPageText.textContent = 'Choose a book to begin your bedtime adventure.';
   ui.storyChoices.replaceChildren();
+  ui.btnStoryNext.hidden = true;
+  ui.storyBlurb.hidden = true;
   BEDTIME_STORIES.forEach((story) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -731,15 +857,70 @@ function openStoryPicker() {
     btn.textContent = story.title;
     btn.addEventListener('click', () => {
       state.bed.chosenStory = story;
-      state.bed.storyRead = true;
-      sfx.sparkle();
-      ui.storyBlurb.textContent = `📖 ${story.blurb}`;
-      ui.storyBlurb.hidden = false;
-      updateHud();
+      state.bed.storyPage = 0;
+      sfx.pickup();
+      renderStoryPage();
     });
     ui.storyChoices.append(btn);
   });
-  ui.storyModal.hidden = false;
+}
+
+function renderStoryPage() {
+  const story = state.bed.chosenStory;
+  if (!story) return renderStoryPicker();
+  const page = story.pages[state.bed.storyPage];
+  if (!page) return;
+  ui.storyProgress.textContent = `${story.title} • Page ${state.bed.storyPage + 1}/${story.pages.length}`;
+  ui.storyTitle.textContent = story.title;
+  ui.storyPageEmoji.textContent = page.emoji || '📖';
+  ui.storyPageText.textContent = page.text;
+  ui.storyChoices.replaceChildren();
+  ui.storyBlurb.hidden = true;
+  ui.btnStoryNext.hidden = true;
+
+  if (page.choices && page.choices.length) {
+    page.choices.forEach((choice) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dad-btn';
+      btn.textContent = choice.label;
+      btn.addEventListener('click', () => {
+        state.bed.storyChoice = choice.label;
+        if (choice.reaction) {
+          ui.storyBlurb.textContent = choice.reaction;
+          ui.storyBlurb.hidden = false;
+        }
+        sfx.sparkle();
+        state.bed.storyPage = Math.min(choice.next, story.pages.length - 1);
+        renderStoryPage();
+      });
+      ui.storyChoices.append(btn);
+    });
+    return;
+  }
+
+  if (page.ending) {
+    ui.storyBlurb.textContent = page.ending;
+    ui.storyBlurb.hidden = false;
+    state.bed.storyRead = true;
+    markDayStepDone('bedtime');
+    updateHud();
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'dad-btn';
+    again.textContent = 'Read a different story 📚';
+    again.addEventListener('click', () => { renderStoryPicker(); });
+    ui.storyChoices.append(again);
+    return;
+  }
+
+  // plain page with next
+  ui.btnStoryNext.hidden = false;
+  ui.btnStoryNext.onclick = () => {
+    state.bed.storyPage = Math.min(state.bed.storyPage + 1, story.pages.length - 1);
+    sfx.pickup();
+    renderStoryPage();
+  };
 }
 
 ui.btnStoryClose.addEventListener('click', () => {
@@ -747,7 +928,8 @@ ui.btnStoryClose.addEventListener('click', () => {
   state.paused = false;
   if (state.bed.storyRead) {
     spawnParticles(622, 260, '#fde047', 16, 'spark');
-    showToast(`📖 Great choice: ${state.bed.chosenStory.title}!`, 2.6);
+    const t = state.bed.chosenStory ? state.bed.chosenStory.title : 'a story';
+    showToast(`📖 Story time complete: ${t}!`, 2.6);
   }
 });
 
@@ -870,6 +1052,16 @@ function resolveDadChoice(effect) {
     sfx.purr();
     spawnParticles(180, 355, '#ff6b8b', 12, 'heart');
     showToast(`“Of course! ${state.petPreset.name} can curl up right on the quilt!” 🐾`, 2.8);
+  } else if (effect === 'dinner' || effect === 'eatDinner') {
+    openDinnerSequence();
+  } else if (effect === 'driveHome') {
+    startCarDrive('fort');
+  } else if (effect === 'goSchool' || effect === 'driveSchool') {
+    startCarDrive('school');
+  } else if (effect === 'goPlayground') {
+    startSceneTransition('playground');
+  } else if (effect === 'teacherTalk') {
+    openTeacherPrompt();
   } else if (effect === 'finish') {
     finishAfternoon();
   }
@@ -877,7 +1069,272 @@ function resolveDadChoice(effect) {
 
 // ---------- End Report ----------
 
-function finishAfternoon() {
+function playPlaygroundActivity(activity) {
+  const pg = state.playground;
+  if (!pg.played[activity]) {
+    pg.played[activity] = true;
+    pg.energy += 1;
+    sfx.sparkle();
+    spawnParticles(state.kid.x + 30, state.kid.y - 60, '#fde047', 16, 'spark');
+    const names = { slide: 'Wheee! Down the slide!', swing: 'So high on the swings!', sandbox: 'Awesome sand castle!' };
+    showToast(names[activity] || 'Fun!', 2.2);
+    if (Object.values(pg.played).every(Boolean)) {
+      markDayStepDone('playground');
+      showToast('You played on everything! Playground mission complete! 🛝⭐', 3.2);
+    }
+  } else {
+    showToast('That was fun again! 😄', 1.6);
+  }
+  updateHud();
+}
+
+function openTeacherPrompt() {
+  const sc = state.school;
+  sc.greetedTeacher = true;
+  const prompt = TEACHER_PROMPTS[sc.teacherPromptIdx % TEACHER_PROMPTS.length];
+  state.dad.dialogueOpen = true;
+  state.paused = true;
+  ui.dadPopup.hidden = false;
+  ui.dadLine.textContent = prompt.line;
+  ui.dadOptions.replaceChildren();
+  prompt.choices.forEach((choice) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dad-option';
+    btn.textContent = choice.label;
+    btn.addEventListener('click', () => {
+      ui.dadPopup.hidden = true;
+      state.dad.dialogueOpen = false;
+      state.paused = false;
+      if (choice.correct) {
+        sc.teacherSolved = true;
+        sc.stars += 1;
+        sfx.correct();
+        spawnParticles(state.kid.x + 40, state.kid.y - 80, '#fde047', 18, 'spark');
+      } else {
+        sfx.wrong();
+      }
+      if (sc.teacherSolved && sc.deskDone && sc.cubbyDone) markDayStepDone('school');
+      showToast(choice.reply, 3.0);
+      updateHud();
+    });
+    ui.dadOptions.append(btn);
+  });
+  updateHud();
+}
+
+function doSchoolDeskWork() {
+  const sc = state.school;
+  if (sc.deskDone) { showToast('Your desk work is already done! 📚', 1.8); return; }
+  sc.deskDone = true;
+  sfx.correct();
+  spawnParticles(state.kid.x + 30, state.kid.y - 70, '#60a5fa', 14, 'spark');
+  if (state.school.teacherSolved && state.school.deskDone && state.school.cubbyDone) markDayStepDone('school');
+  showToast('You finished your desk work! Great focus. ✏️', 2.4);
+  updateHud();
+}
+
+function hangBackpackInCubby() {
+  const sc = state.school;
+  if (sc.cubbyDone) { showToast('Your backpack is already in the cubby. 🎒', 1.8); return; }
+  sc.cubbyDone = true;
+  sfx.tidy();
+  spawnParticles(820, 340, state.backpackColor?.color || '#3b82f6', 14, 'spark');
+  if (state.school.teacherSolved && state.school.deskDone && state.school.cubbyDone) markDayStepDone('school');
+  showToast('Backpack hung in your cubby. Ready for class!', 2.2);
+  updateHud();
+}
+
+function getCurrentDayStepIndex() {
+  return state.dayPlan.findIndex((s) => s.status === 'current');
+}
+
+function getCurrentDayStep() {
+  const i = getCurrentDayStepIndex();
+  return i >= 0 ? state.dayPlan[i] : null;
+}
+
+function updateDayPlanUI() {
+  const step = getCurrentDayStep();
+  const done = state.dayPlan.filter((s) => s.status === 'done').length;
+  const skipped = state.dayPlan.filter((s) => s.status === 'skipped').length;
+  const total = state.dayPlan.length;
+  const destination = state.pendingDayEntry ? step : nextTodoAfter(step);
+  ui.dayplanCurrent.textContent = step ? (state.pendingDayEntry ? '🗓️ Ready to continue' : `🗓️ Current: ${step.label}`) : `🗓️ Day complete! (${done}/${total})`;
+  ui.btnDayplanNext.textContent = destination ? `Next: ${destination.label} ▶` : 'Finish day plan';
+  const traveling = Boolean(state.transition || state.car?.active);
+  ui.btnDayplanNext.disabled = !step || traveling;
+  ui.btnDayplanSkip.disabled = !step || traveling;
+  ui.dayplanProgress.textContent = step ? `Step ${getCurrentDayStepIndex() + 1} / ${total}` : `${done + skipped} / ${total}`;
+  if (ui.dayplanList && !ui.dayplanModal.hidden) renderDayPlan();
+}
+
+function nextTodoAfter(step) {
+  const index = state.dayPlan.indexOf(step);
+  return state.dayPlan.slice(index + 1).find(item => item.status === 'todo')
+    || state.dayPlan.find(item => item.status === 'todo');
+}
+
+function markDayStepDone(id) {
+  const step = state.dayPlan.find(item => item.id === id);
+  if (!step || step.status === 'done' || step.status === 'skipped') return;
+  const wasCurrent = step.status === 'current';
+  step.status = 'done';
+  if (wasCurrent) {
+    const next = nextTodoAfter(step);
+    if (next) next.status = 'current';
+    state.pendingDayEntry = Boolean(next);
+  }
+  updateDayPlanUI();
+}
+
+function enterDayStep(step) {
+  state.pendingDayEntry = false;
+  updateDayPlanUI();
+  if (!step) {
+    showToast('You finished your day plan! 🎉', 3);
+    return;
+  }
+  showToast(`${step.label} — ${step.hint}`, 2.6);
+  if (step.id === 'drive_school' || step.id === 'drive_home') {
+    startCarDrive(step.scene);
+  } else if (step.scene !== state.scene) {
+    startSceneTransition(step.scene);
+    state.transition.dayStep = step;
+  } else {
+    startDayActivity(step);
+  }
+}
+
+function startDayActivity(step) {
+  if (['breakfast', 'lunch', 'dinner'].includes(step.id)) {
+    if (state[step.id].done) markDayStepDone(step.id);
+    else openMealSequence(step.id);
+  }
+}
+
+function advanceDayPlan(skip = false) {
+  const step = getCurrentDayStep();
+  if (!step || state.transition || state.paused) return;
+  if (state.pendingDayEntry && !skip) {
+    enterDayStep(step);
+    return;
+  }
+  step.status = skip ? 'skipped' : 'done';
+  const next = nextTodoAfter(step);
+  if (next) next.status = 'current';
+  enterDayStep(next);
+}
+
+function jumpToDayStep(id) {
+  const step = state.dayPlan.find(item => item.id === id);
+  if (!step || state.transition || state.car?.active) return;
+  const current = getCurrentDayStep();
+  if (current) current.status = 'todo';
+  step.status = 'current';
+  closeDayPlan();
+  enterDayStep(step);
+}
+
+function renderDayPlan() {
+  if (!ui.dayplanList) return;
+  ui.dayplanList.replaceChildren();
+  state.dayPlan.forEach((step, i) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'dayplan-item dayplan-' + step.status;
+    const icon = step.status === 'done' ? '✅' : step.status === 'skipped' ? '⏭️' : step.status === 'current' ? '👉' : '⬜';
+    row.innerHTML = `<span class="dayplan-icon">${icon}</span><span class="dayplan-label">${i + 1}. ${step.label}</span><span class="dayplan-hint">${step.hint}</span>`;
+    row.addEventListener('click', () => jumpToDayStep(step.id));
+    ui.dayplanList.append(row);
+  });
+}
+
+function openDayPlan() {
+  state.paused = true;
+  ui.dayplanModal.hidden = false;
+  updateDayPlanUI();
+}
+
+function closeDayPlan() {
+  ui.dayplanModal.hidden = true;
+  state.paused = false;
+}
+
+function openMealSequence(type = 'dinner') {
+  const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
+  const steps = type === 'breakfast' ? BREAKFAST_STEPS : type === 'lunch' ? LUNCH_STEPS : DINNER_STEPS;
+  const lines = (MEAL_LINES && MEAL_LINES[type]) || DINNER_LINES;
+  if (meal?.done) {
+    if (type === 'dinner') finishAfternoon(true);
+    else showToast(type === 'breakfast' ? 'Breakfast already done! 🥞' : 'Lunch already done! 🥪', 1.8);
+    return;
+  }
+  state.paused = true;
+  meal.active = true; meal.step = 0; meal.done = false; meal.log = [];
+  state.activeMealType = type;
+  ui.dinnerModal.classList.toggle('cafeteria', type === 'lunch');
+  if (type === 'lunch') drawCafeteria(document.getElementById('cafeteria-view'));
+  ui.btnDinnerClose.textContent = type === 'lunch' ? 'Back to Class' : 'Yum! Back to Room';
+  ui.dinnerModal.hidden = false;
+  ui.btnDinnerClose.hidden = true;
+  renderMealStep();
+}
+
+function renderMealStep() {
+  const type = state.activeMealType || 'dinner';
+  const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
+  const steps = type === 'breakfast' ? BREAKFAST_STEPS : type === 'lunch' ? LUNCH_STEPS : DINNER_STEPS;
+  const lines = (MEAL_LINES && MEAL_LINES[type]) || DINNER_LINES;
+  const step = steps[meal.step];
+  const total = steps.length;
+  const titleMap = { breakfast: '🥞 Breakfast with Family', lunch: '🥪 School Cafeteria', dinner: '🍽️ Dinner with Family' };
+  ui.dinnerTitle.textContent = titleMap[type];
+  ui.dinnerProgress.textContent = `Step ${Math.min(meal.step + 1, total)} of ${total}`;
+  ui.dinnerPrompt.textContent = step ? step.label : (titleMap[type] || 'Meal time!');
+  const emojis = type === 'breakfast' ? ['🥣🍓', '🥞🍌', '😋🥛'] : type === 'lunch' ? ['🍎🥪', '🧃🍽️', '😋🍪'] : ['🍽️🥛', '🥘🥗🍝', '🍝😋🥛'];
+  ui.dinnerEmoji.textContent = emojis[meal.step] || '🍽️';
+  ui.dinnerLine.textContent = lines[Math.floor(Math.random() * lines.length)];
+  ui.dinnerChoices.replaceChildren();
+  if (!step) { ui.btnDinnerClose.hidden = false; return; }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'primary-btn';
+  btn.textContent = step.label;
+  btn.addEventListener('click', () => {
+    sfx.correct();
+    meal.log.push(step.id);
+    meal.step += 1;
+    if (meal.step >= steps.length) {
+      meal.done = true; meal.active = false;
+      if (type === 'breakfast') { markDayStepDone('breakfast'); ui.dinnerPrompt.textContent = 'Breakfast was yummy! Ready for school.'; ui.dinnerEmoji.textContent = '🥞👨‍👩‍👧💖'; ui.dinnerLine.textContent = 'Mom & Dad: "Great breakfast! Have an awesome school day!"'; }
+      else if (type === 'lunch') { markDayStepDone('lunch'); ui.dinnerPrompt.textContent = 'Lunch is done! Time for recess or class.'; ui.dinnerEmoji.textContent = '🥪🧃✨'; ui.dinnerLine.textContent = 'That was a good lunch break!'; }
+      else { markDayStepDone('dinner'); ui.dinnerPrompt.textContent = 'Dinner was delicious! Everyone helped and ate together.'; ui.dinnerEmoji.textContent = '👨‍👩‍👧🍽️💖'; ui.dinnerLine.textContent = 'Mom & Dad: "Thanks for eating with us. That was a great family dinner!"'; }
+      ui.dinnerProgress.textContent = 'All done!';
+      ui.dinnerChoices.replaceChildren();
+      ui.btnDinnerClose.hidden = false;
+      updateHud();
+    } else {
+      renderMealStep();
+    }
+  });
+  ui.dinnerChoices.append(btn);
+}
+
+function openDinnerSequence() { openMealSequence('dinner'); }
+
+if (ui.btnDinnerClose) {
+  ui.btnDinnerClose.addEventListener('click', () => {
+    ui.dinnerModal.hidden = true;
+    state.paused = false;
+    const type = state.activeMealType || 'dinner';
+    const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
+    meal.active = false;
+    if (type === 'dinner' && state.mode === 'playing' && state.timeLeft <= 0) finishAfternoon(true);
+  });
+}
+
+function finishAfternoon(fromDinner = false) {
   if (state.mode === 'ended') return;
   state.mode = 'ended';
   state.paused = true;
@@ -934,6 +1391,36 @@ function finishAfternoon() {
     return;
   }
 
+  if (state.scene === 'playground') {
+    const pg = state.playground;
+    const done = Object.values(pg.played).filter(Boolean).length;
+    ui.endTitle.textContent = done === 3 ? '🛝 Playground Champion!' : '🌤️ Playground Explorer!';
+    ui.endSubtitle.textContent = 'What a fun day outside! Here is your playground report:';
+    ui.endStats.innerHTML = `
+      <div class="stat-card"><span>🛝 Slide</span><strong>${pg.played.slide ? 'Played! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🎠 Swings</span><strong>${pg.played.swing ? 'Played! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🏖️ Sandbox</span><strong>${pg.played.sandbox ? 'Played! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>⭐ Play Score</span><strong>${done} / 3</strong></div>
+    `;
+    ui.endModal.hidden = false;
+    return;
+  }
+
+  if (state.scene === 'school') {
+    const sc = state.school;
+    const score = getSchoolScore(sc);
+    ui.endTitle.textContent = sc.teacherSolved && sc.deskDone && sc.cubbyDone ? '🏫 Super School Star!' : '📚 Great School Day!';
+    ui.endSubtitle.textContent = 'School day wrap-up:';
+    ui.endStats.innerHTML = `
+      <div class="stat-card"><span>👩‍🏫 Teacher</span><strong>${sc.teacherSolved ? 'Answered! ⭐' : sc.greetedTeacher ? 'Said hi' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>📚 Desk Work</span><strong>${sc.deskDone ? 'Done! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🎒 Cubby</span><strong>${sc.cubbyDone ? 'Backpack away ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>⭐ School Score</span><strong>${score}%</strong></div>
+    `;
+    ui.endModal.hidden = false;
+    return;
+  }
+
   const fortCount = getPlacedFortCount();
   const messCount = getClearedMessCount();
   const cozy = getCozyScore();
@@ -950,12 +1437,13 @@ function finishAfternoon() {
   }
 
   ui.endTitle.textContent = rankTitle;
-  ui.endSubtitle.textContent =
-    'Ding-ding! Dinner is on the table! Here is how your afternoon turned out:';
+  ui.endSubtitle.textContent = state.dinner?.done
+    ? 'Ding-ding! You ate dinner with your parents. Here is how your day turned out:'
+    : 'Ding-ding! Dinner is on the table! Here is how your afternoon turned out:';
 
   ui.endStats.innerHTML = `
     <div class="stat-card"><span>⛺ Fort Built</span><strong>${fortCount} / ${state.fortPieces.length} (${cozy}% Cozy)</strong></div>
-    <div class="stat-card"><span>🍽️ Table Cleared</span><strong>${messCount} / ${state.tableMess.length}</strong></div>
+    <div class="stat-card"><span>🍽️ Table / Dinner</span><strong>${messCount} / ${state.tableMess.length} cleared • ${state.dinner?.done ? 'Ate with parents ✓' : 'Dinner not yet'}</strong></div>
     <div class="stat-card"><span>📘 Homework</span><strong>${state.homework.done ? 'Finished! ⭐' : `${state.homework.solved} / ${state.homework.total}`}</strong></div>
     <div class="stat-card"><span>🐾 ${state.petPreset.name} Pets</span><strong>${state.pet.happyCount} pets • ${state.cookiesEaten} 🍪</strong></div>
   `;
@@ -983,6 +1471,12 @@ function findInteractableAt(x, y) {
   }
   if (state.scene === 'bed') {
     return findBedInteractable(state, x, y);
+  }
+  if (state.scene === 'playground') {
+    return findPlaygroundInteractable(state, x, y);
+  }
+  if (state.scene === 'school') {
+    return findSchoolInteractable(state, x, y);
   }
   // Dad when peeking, OR click doorway (above cookie jar) to walk to Bath Time!
   if (hitRect(x, y, DAD_DOOR, 10) && !hitRect(x, y, COOKIE_JAR, 8)) {
@@ -1105,9 +1599,113 @@ function executeTargetAction(target) {
     openStoryPicker();
   } else if (target.type === 'bedToggle') {
     toggleInBed();
+  } else if (target.type === 'getDressed') {
+    getDressedForSchool();
   } else if (target.type === 'doorway') {
     startSceneTransition(target.nextScene);
+  } else if (target.type === 'carDrive') {
+    startCarDrive(target.destination || 'fort');
+  } else if (target.type === 'playgroundPlay') {
+    playPlaygroundActivity(target.activity);
+  } else if (target.type === 'teacherTalk') {
+    openTeacherPrompt();
+  } else if (target.type === 'schoolDesk') {
+    doSchoolDeskWork();
+  } else if (target.type === 'schoolCubby') {
+    hangBackpackInCubby();
   }
+}
+
+function startCarDrive(destination) {
+  if (state.car?.active || state.transition) return;
+  state.car = { active: true, phase: 'ready', timer: 0, destination };
+  updateDayPlanUI();
+  state.paused = true;
+  state.kid.targetX = null;
+  state.kid.pendingAction = null;
+  sfx.pickup();
+  showToast('🚗 Buckle up! Click the car to drive.', 2.2);
+}
+
+function updateCar(dt) {
+  const car = state.car;
+  if (!car?.active) return;
+  car.timer += dt;
+  if (car.phase === 'driving') {
+    if (car.timer > 1.8) {
+      car.active = false;
+      car.phase = 'idle';
+      state.paused = false;
+      const dest = car.destination || 'fort';
+      const keepMode = state.mode === 'freeplay' ? 'freeplay' : 'playing';
+      const preserve = {
+        fortPieces: state.fortPieces, tableMess: state.tableMess, homework: state.homework,
+        bath: state.bath, bed: state.bed, playground: state.playground, school: state.school,
+        dinner: state.dinner, breakfast: state.breakfast, lunch: state.lunch, dayPlan: state.dayPlan, pendingDayEntry: state.pendingDayEntry,
+        cookiesEaten: state.cookiesEaten, timeLeft: state.timeLeft, elapsed: state.elapsed,
+      };
+      state.scene = dest;
+      resetGame(keepMode);
+      Object.assign(state, preserve);
+      updateDayPlanUI();
+      updateHud();
+      initPickers();
+      if (dest === 'school') { markDayStepDone('drive_school'); }
+      if (dest === 'fort' && (state.school?.teacherSolved || state.playground?.played)) { markDayStepDone('drive_home'); }
+      if (dest === 'school' && getCurrentDayStep()?.id === 'school') {
+        state.pendingDayEntry = false;
+        updateDayPlanUI();
+      }
+      showToast(dest === 'school' ? '🚗 You arrived at school!' : dest === 'playground' ? '🚗 You arrived at the playground!' : '🚗 Home sweet home!', 2.4);
+    }
+  }
+}
+
+function drawCarOverlay(ctx) {
+  const car = state.car;
+  if (!car?.active) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(15,23,42,0.45)';
+  ctx.fillRect(0,0,W,H);
+  // road
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 360, W, 120);
+  ctx.fillStyle = '#fef08a';
+  for (let i=0;i<8;i++) ctx.fillRect(30+i*120, 415, 60, 8);
+  // car body
+  const t = car.phase === 'driving' ? car.timer : 0;
+  const x = car.phase === 'driving' ? 120 + t * 320 : 260;
+  const y = 280;
+  ctx.fillStyle = '#ef4444';
+  roundRect(ctx, x, y+40, 260, 80, 16); ctx.fill();
+  ctx.fillStyle = '#bfdbfe';
+  roundRect(ctx, x+45, y, 140, 60, 14); ctx.fill();
+  ctx.fillStyle = '#1f2937';
+  ctx.beginPath(); ctx.arc(x+60, y+125, 28, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+200, y+125, 28, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath(); ctx.arc(x+60, y+125, 12, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+200, y+125, 12, 0, Math.PI*2); ctx.fill();
+  // passengers (simple heads)
+  ctx.fillStyle = state.parentTone?.skin || '#f1c27d';
+  ctx.beginPath(); ctx.arc(x+95, y+35, 16,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+145, y+35, 16,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = state.kidPreset.skin;
+  ctx.beginPath(); ctx.arc(x+185, y+45, 14,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 28px Fredoka, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(car.phase === 'driving' ? 'Driving...' : 'Ready to drive!', W/2, 90);
+  ctx.font = '20px Fredoka, system-ui, sans-serif';
+  ctx.fillText(car.destination === 'school' ? 'Going to school 🏫' : 'Going home 🏠', W/2, 130);
+  if (car.phase !== 'driving') {
+    ctx.fillStyle = '#fde047';
+    roundRect(ctx, W/2-120, 170, 240, 56, 18); ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.font = 'bold 24px Fredoka, system-ui, sans-serif';
+    ctx.fillText('Buckle up & Go! 🚗', W/2, 206);
+  }
+  ctx.restore();
 }
 
 function startSceneTransition(nextScene) {
@@ -1127,10 +1725,19 @@ function startSceneTransition(nextScene) {
     alpha: 0,
     label: meta ? `Heading to ${meta.label}...` : 'Switching rooms...',
   };
+  updateDayPlanUI();
   sfx.pickup();
 }
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (state.car?.active) {
+    if (state.car.phase === 'ready') {
+      state.car.phase = 'driving';
+      state.car.timer = 0;
+      sfx.sparkle();
+    }
+    return;
+  }
   if (state.mode === 'title' || state.paused || state.transition) return;
   const pos = canvasCoords(e);
   state.pointer.x = pos.x;
@@ -1315,6 +1922,7 @@ function interactNearest() {
 function update(dt) {
   state.elapsed += dt;
   state.lightsFlicker += dt * 3;
+  if (state.car?.active) updateCar(dt);
 
   // Drift clouds
   for (const c of state.clouds) {
@@ -1372,8 +1980,28 @@ function update(dt) {
       state.kid.x += 90 * dt;
       if (tr.alpha >= 1) {
         const keepMode = state.mode === 'freeplay' ? 'freeplay' : 'playing';
+        const preserve = {
+          fortPieces: state.fortPieces,
+          tableMess: state.tableMess,
+          homework: state.homework,
+          bath: state.bath,
+          bed: state.bed,
+          playground: state.playground,
+          school: state.school,
+          dinner: state.dinner,
+          breakfast: state.breakfast,
+          lunch: state.lunch,
+          dayPlan: state.dayPlan, pendingDayEntry: state.pendingDayEntry,
+          cookiesEaten: state.cookiesEaten,
+          timeLeft: state.timeLeft,
+          elapsed: state.elapsed,
+        };
         state.scene = tr.nextScene;
         resetGame(keepMode);
+        // restore progress across scene transitions
+        Object.assign(state, preserve);
+        updateDayPlanUI();
+        updateHud();
         initPickers();
         // Enter from the doorway on the right side of the destination room!
         state.kid.x = 935;
@@ -1407,6 +2035,8 @@ function update(dt) {
         state.kid.x = 755;
         state.kid.walkPhase = 0;
         state.transition = null;
+        updateDayPlanUI();
+        if (tr.dayStep) startDayActivity(tr.dayStep);
       }
     }
     return;
@@ -1418,7 +2048,11 @@ function update(dt) {
     if (state.timeLeft <= 0) {
       state.timeLeft = 0;
       updateHud();
-      finishAfternoon();
+      if (state.scene === 'fort' && !state.dinner?.done) {
+        openDinnerSequence();
+      } else {
+        finishAfternoon();
+      }
       return;
     }
     updateHud();
@@ -2529,6 +3163,8 @@ function drawParticlesAndOverlay() {
     ctx.restore();
   }
 
+  drawCarOverlay(ctx);
+
   // Cozy room transition curtain overlay
   if (state.transition && state.transition.alpha > 0.01) {
     ctx.save();
@@ -2557,6 +3193,16 @@ function render() {
     drawParticlesAndOverlay();
     return;
   }
+  if (state.scene === 'playground') {
+    drawPlaygroundScene(ctx, state, W, H, drawKid, drawPet);
+    drawParticlesAndOverlay();
+    return;
+  }
+  if (state.scene === 'school') {
+    drawSchoolScene(ctx, state, W, H, drawKid, drawPet);
+    drawParticlesAndOverlay();
+    return;
+  }
   drawRoomBackground();
   drawFurniture();
   drawFort();
@@ -2567,6 +3213,7 @@ function render() {
     drawKid(state.kid.x, state.kid.y, false);
   }
   drawParticlesAndOverlay();
+  drawCarOverlay(ctx);
 }
 
 // ---------- Setup Pickers & Buttons ----------
@@ -2615,10 +3262,38 @@ function initPickers() {
     });
     ui.petPicker.append(btn);
   });
+
+  ui.backpackPicker.replaceChildren();
+  BACKPACK_COLORS.forEach((c) => {
+    const item = document.createElement('div');
+    item.className = 'picker-item';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'picker-swatch' + (state.backpackColor.id === c.id ? ' selected' : '');
+    btn.style.background = c.color;
+    btn.title = c.name;
+    btn.addEventListener('click', () => {
+      state.backpackColor = c;
+      if (state.bed) state.bed.backpackColor = c;
+      sfx.pickup();
+      initPickers();
+    });
+    const name = document.createElement('span');
+    name.className = 'picker-name';
+    name.textContent = c.name;
+    item.append(btn, name);
+    ui.backpackPicker.append(item);
+  });
 }
+
+if (ui.btnDayplan) ui.btnDayplan.addEventListener('click', openDayPlan);
+if (ui.btnDayplanClose) ui.btnDayplanClose.addEventListener('click', closeDayPlan);
+if (ui.btnDayplanNext) ui.btnDayplanNext.addEventListener('click', () => { advanceDayPlan(); });
+if (ui.btnDayplanSkip) ui.btnDayplanSkip.addEventListener('click', () => { advanceDayPlan(true); });
 
 ui.btnStart.addEventListener('click', () => {
   sfx.sparkle();
+  state.scene = DAY_PLAN[0].scene;
   resetGame('playing');
 });
 
@@ -2628,15 +3303,14 @@ ui.btnFreePlay.addEventListener('click', () => {
 });
 
 ui.btnScene.addEventListener('click', () => {
-  const order = ['fort', 'bath', 'bed'];
-  const nextScene = order[(order.indexOf(state.scene) + 1) % order.length];
+  const destination = nextScene().id;
   if (state.mode === 'title' || state.mode === 'ended') {
-    state.scene = nextScene;
+    state.scene = destination;
     sfx.sparkle();
     resetGame(state.mode === 'freeplay' ? 'freeplay' : 'playing');
     initPickers();
   } else {
-    startSceneTransition(nextScene);
+    startSceneTransition(destination);
   }
 });
 
@@ -2647,9 +3321,23 @@ ui.btnSound.addEventListener('click', () => {
 });
 
 ui.btnRing.addEventListener('click', () => {
-  if (state.mode === 'playing' || state.mode === 'freeplay') {
+  if (!(state.mode === 'playing' || state.mode === 'freeplay')) return;
+  if (state.scene === 'fort') {
+    if (!state.breakfast?.done) { openMealSequence('breakfast'); return; }
+    if (!state.dinner?.done) { openDinnerSequence(); return; }
     finishAfternoon();
+    return;
   }
+  if (state.scene === 'school') {
+    if (!state.lunch?.done) { openMealSequence('lunch'); return; }
+    startCarDrive('fort');
+    return;
+  }
+  if (state.scene === 'playground') {
+    startCarDrive('fort');
+    return;
+  }
+  finishAfternoon();
 });
 
 ui.btnRestart.addEventListener('click', () => {
