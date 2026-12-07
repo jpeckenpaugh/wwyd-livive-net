@@ -557,10 +557,10 @@ export const MEAL_LINES = {
 };
 
 export const DAY_PLAN = [
-  { id: 'wake', label: 'Wake Up', scene: 'bed', hint: 'Wake up in your bedroom.' },
-  { id: 'ready', label: 'Get Ready', scene: 'bath', hint: 'Brush teeth and wash up.' },
-  { id: 'dress', label: 'Get Dressed', scene: 'bed', hint: 'Change into school clothes.' },
-  { id: 'breakfast', label: 'Breakfast', scene: 'fort', hint: 'Eat breakfast with parents.' },
+  { id: 'wake', label: 'Wake Up', scene: 'bed', hint: 'Good morning! It’s a school day. Tap the floor to climb out of bed.' },
+  { id: 'ready', label: 'Get Ready', scene: 'bath', hint: 'Time to freshen up. Brush at the mirror and wash your hands at the sink.' },
+  { id: 'dress', label: 'Get Dressed', scene: 'bed', hint: 'All clean! Tap the wardrobe to swap your star pajamas for school clothes.' },
+  { id: 'breakfast', label: 'Breakfast', scene: 'fort', hint: 'Breakfast is ready. Join your family and help set the table.' },
   { id: 'drive_school', label: 'Drive to School', scene: 'school', hint: 'Buckle up and go to school.' },
   { id: 'school', label: 'School Time', scene: 'school', hint: 'Teacher, desk, and cubby.' },
   { id: 'lunch', label: 'Lunch', scene: 'school', hint: 'Eat lunch at school.' },
@@ -568,6 +568,6 @@ export const DAY_PLAN = [
   { id: 'drive_home', label: 'Drive Home', scene: 'fort', hint: 'Drive back home.' },
   { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', hint: 'Eat dinner with parents and relax.' },
   { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', hint: 'Bath/PJs if you want.' },
-  { id: 'bedtime', label: 'Bedtime', scene: 'bed', hint: 'Story and tuck in.' },
+  { id: 'bedtime', label: 'Bedtime', scene: 'bed', hint: 'The stars are out. Choose a story, then climb under the quilt.' },
 ];
 

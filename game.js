@@ -1,3 +1,4 @@
+import { openSketchbook } from './sketchbook.js';
 import { sfx } from './audio.js';
 import {
   KID_PRESETS,
@@ -166,7 +167,9 @@ const state = {
   school: createSchoolState(),
   dinner: { active: false, step: 0, done: false, log: [] },
   car: { active: false, phase: 'idle', timer: 0, destination: null },
-  dayPlan: DAY_PLAN.map((s, i) => ({ ...s, status: i === 0 ? 'current' : 'todo' })),
+  activeDayId: DAY_PLAN[0].id,
+  outfitMode: 'pajamas',
+  dayPlan: DAY_PLAN.map(step => ({ ...step, status: 'todo' })),
   kid: {
     x: 340,
     y: FLOOR_Y,
@@ -178,7 +181,6 @@ const state = {
     inFort: false,
     boostTimer: 0,
     pendingAction: null,
-    outfitMode: 'pajamas',
   },
   pet: {
     x: 420,
@@ -256,7 +258,7 @@ function spawnParticles(x, y, color, count = 12, kind = 'spark') {
   }
 }
 
-function resetGame(mode = 'playing') {
+function resetGame(mode = 'playing', changingRooms = false) {
   state.mode = mode;
   state.paused = false;
   state.timeLeft = TOTAL_TIME;
@@ -331,8 +333,10 @@ function resetGame(mode = 'playing') {
   state.breakfast = { active:false, step:0, done:false, log:[] };
   state.lunch = { active:false, step:0, done:false, log:[] };
   state.car = { active: false, phase: 'idle', timer: 0, destination: null };
+  state.activeDayId = DAY_PLAN[0].id;
+  state.outfitMode = state.scene === 'bed' ? 'pajamas' : 'school';
   state.pendingDayEntry = false;
-  state.dayPlan = DAY_PLAN.map((s, i) => ({ ...s, status: i === 0 ? 'current' : 'todo' }));
+  state.dayPlan = DAY_PLAN.map(step => ({ ...step, status: 'todo' }));
 
   // scene-specific starting positions
   if (state.scene === 'playground') { state.kid.x = 120; state.pet.x = 170; }
@@ -340,9 +344,7 @@ function resetGame(mode = 'playing') {
   if (state.scene === 'bath') { state.kid.x = 360; state.pet.x = 430; }
   if (state.scene === 'bed') {
     state.kid.x = 120; state.pet.x = 200;
-    // morning start: in bed in pajamas if wake step is current
-    const wake = state.dayPlan?.find(s=>s.id==='wake');
-    if (wake && wake.status === 'current') { state.bed.inBed = true; state.kid.outfitMode = 'pajamas'; }
+    state.bed.inBed = true;
   }
 
   ui.titleModal.hidden = true;
@@ -353,9 +355,12 @@ function resetGame(mode = 'playing') {
   ui.dadPopup.hidden = true;
   ui.endModal.hidden = true;
 
+  if (changingRooms) return;
   updateHud();
   updateDayPlanUI();
-  if (state.scene === 'bath') {
+  if (mode === 'playing') {
+    showToast(getCurrentDayStep().hint, 4);
+  } else if (state.scene === 'bath') {
     showToast(mode === 'freeplay' ? 'Free Play Bath Time! Pop bubbles, brush teeth & get cozy.' : 'Take a bubble bath, use the restroom, wash hands, brush teeth & grab cozy PJs!', 3.8);
   } else if (state.scene === 'bed') {
     showToast(mode === 'freeplay' ? 'Free Play Bedroom! Turn on the star lamp, pick a story, and tuck into bed.' : 'Tidy toys, pack your backpack, pick a story & turn on the star lamp!', 3.8);
@@ -446,8 +451,9 @@ function updateHud() {
     ui.pillHw.classList.toggle('done', b.storyRead);
 
     ui.btnRing.textContent = '🌙 Lights Out';
-    ui.controlsStrip.innerHTML =
-      'Tap or drag toys into the Toy Chest • Tap the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
+    ui.controlsStrip.innerHTML = state.mode === 'playing' && ['wake', 'ready', 'dress'].includes(state.activeDayId)
+      ? 'Tap the floor to get up. Tap the wardrobe to change clothes.'
+      : 'Tap or drag toys into the Toy Chest • Tap the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
     return;
   }
 
@@ -524,6 +530,11 @@ function placeFortPiece(piece) {
     showToast(`Added ${piece.label} to Fort HQ! (+${piece.cozy}% Cozy)`);
   }
   updateHud();
+}
+
+function showSketchbook() {
+  state.paused = true;
+  openSketchbook(() => { state.paused = false; });
 }
 
 function clearMessItem(item) {
@@ -672,6 +683,7 @@ function toggleBubbleBath() {
   sfx.splash();
   if (bath.inTub) {
     bath.bathTaken = true;
+    checkBathProgress();
     state.kid.x = 235;
     state.kid.targetX = null;
     for (let i = 0; i < 5; i++) spawnFloatingBubble(bath);
@@ -696,6 +708,7 @@ function usePrivacyToilet() {
 function washHandsAtSink() {
   const bath = state.bath;
   bath.handsWashed = true;
+  checkBathProgress();
   sfx.splash();
   spawnParticles(496, 300, '#38bdf8', 16, 'spark');
   showToast('🧼 Scrub-a-dub! Hands are squeaky clean!', 2.4);
@@ -704,12 +717,20 @@ function washHandsAtSink() {
 
 function putOnPajamas() {
   const bath = state.bath;
+  state.outfitMode = 'pajamas';
   bath.pajamasOn = true;
+  checkBathProgress();
   bath.inTub = false;
   sfx.sparkle();
   spawnParticles(state.kid.x, state.kid.y - 40, '#fde047', 18, 'spark');
   showToast('🌙 Cozy starry pajamas on! Ready for story time!', 2.6);
   updateHud();
+}
+
+function checkBathProgress() {
+  const bath = state.bath;
+  if (bath.teethBrushed && bath.handsWashed) markDayStepDone('ready');
+  if (bath.bathTaken && bath.pajamasOn) markDayStepDone('evening_bath');
 }
 
 function openBrushTeeth() {
@@ -740,8 +761,7 @@ function renderTeethGrid() {
       renderTeethGrid();
       if (teeth.every(Boolean)) {
         state.bath.teethBrushed = true;
-        markDayStepDone('ready');
-        if (state.bath.bathTaken && state.bath.pajamasOn) markDayStepDone('evening_bath');
+        checkBathProgress();
         updateHud();
         setTimeout(() => {
           ui.brushModal.hidden = true;
@@ -808,26 +828,34 @@ function toggleStarLamp() {
 }
 
 function getDressedForSchool() {
-  if (state.kid.outfitMode === 'school') { showToast('You are already dressed for school! 👕', 1.8); return; }
-  state.kid.outfitMode = 'school';
+  if (state.outfitMode === 'school') { showToast('You are already dressed for school! 👕', 1.8); return; }
+  state.outfitMode = 'school';
+  state.bath.pajamasOn = false;
   sfx.sparkle();
   spawnParticles(state.kid.x + 20, state.kid.y - 60, '#60a5fa', 16, 'spark');
   showToast('Changed into school clothes! Ready for the day. 👕🎒', 2.6);
   markDayStepDone('dress');
-  markDayStepDone('wake');
   updateHud();
 }
 
+function leaveBed() {
+  if (!state.bed.inBed) return;
+  state.bed.inBed = false;
+  markDayStepDone('wake');
+}
+
 function toggleInBed() {
-  state.bed.inBed = !state.bed.inBed;
+  const gettingUp = state.bed.inBed;
   sfx.poof();
-  if (state.bed.inBed) {
+  if (!gettingUp) {
+    state.bed.inBed = true;
+    if (state.bed.storyRead) markDayStepDone('bedtime');
     state.kid.x = 120;
     state.kid.targetX = null;
     showToast('🛏️ Tucked under the cozy quilt! Click anywhere to hop out.', 2.6);
   } else {
     showToast('Hopped out of bed! Good morning!', 1.8);
-    markDayStepDone('wake');
+    leaveBed();
   }
   updateHud();
 }
@@ -903,7 +931,7 @@ function renderStoryPage() {
     ui.storyBlurb.textContent = page.ending;
     ui.storyBlurb.hidden = false;
     state.bed.storyRead = true;
-    markDayStepDone('bedtime');
+    if (state.bed.inBed) markDayStepDone('bedtime');
     updateHud();
     const again = document.createElement('button');
     again.type = 'button';
@@ -1146,7 +1174,7 @@ function hangBackpackInCubby() {
 }
 
 function getCurrentDayStepIndex() {
-  return state.dayPlan.findIndex((s) => s.status === 'current');
+  return state.dayPlan.findIndex((s) => s.id === state.activeDayId);
 }
 
 function getCurrentDayStep() {
@@ -1160,29 +1188,31 @@ function updateDayPlanUI() {
   const skipped = state.dayPlan.filter((s) => s.status === 'skipped').length;
   const total = state.dayPlan.length;
   const destination = state.pendingDayEntry ? step : nextTodoAfter(step);
-  ui.dayplanCurrent.textContent = step ? (state.pendingDayEntry ? '🗓️ Ready to continue' : `🗓️ Current: ${step.label}`) : `🗓️ Day complete! (${done}/${total})`;
+  ui.dayplanCurrent.textContent = step ? (state.pendingDayEntry ? '🗓️ Ready to continue' : `🗓️ Current: ${step.label}`) : `🗓️ End of plan (${done}/${total})`;
   ui.btnDayplanNext.textContent = destination ? `Next: ${destination.label} ▶` : 'Finish day plan';
+  const narration = document.getElementById('day-narration');
+  narration.hidden = state.mode !== 'playing' || !step;
+  if (step) narration.textContent = state.pendingDayEntry ? `Up next: ${step.label}. Tap Next to begin.` : step.hint;
   const traveling = Boolean(state.transition || state.car?.active);
   ui.btnDayplanNext.disabled = !step || traveling;
   ui.btnDayplanSkip.disabled = !step || traveling;
-  ui.dayplanProgress.textContent = step ? `Step ${getCurrentDayStepIndex() + 1} / ${total}` : `${done + skipped} / ${total}`;
+  ui.dayplanProgress.textContent = `${done} of ${total} completed · ${skipped} skipped`;
   if (ui.dayplanList && !ui.dayplanModal.hidden) renderDayPlan();
 }
 
 function nextTodoAfter(step) {
   const index = state.dayPlan.indexOf(step);
-  return state.dayPlan.slice(index + 1).find(item => item.status === 'todo')
-    || state.dayPlan.find(item => item.status === 'todo');
+  return state.dayPlan.slice(index + 1).find(item => item.status === 'todo');
 }
 
 function markDayStepDone(id) {
   const step = state.dayPlan.find(item => item.id === id);
-  if (!step || step.status === 'done' || step.status === 'skipped') return;
-  const wasCurrent = step.status === 'current';
+  if (!step || step.status === 'done') return;
+  const wasCurrent = step.id === state.activeDayId;
   step.status = 'done';
   if (wasCurrent) {
     const next = nextTodoAfter(step);
-    if (next) next.status = 'current';
+    state.activeDayId = next?.id ?? null;
     state.pendingDayEntry = Boolean(next);
   }
   updateDayPlanUI();
@@ -1192,7 +1222,7 @@ function enterDayStep(step) {
   state.pendingDayEntry = false;
   updateDayPlanUI();
   if (!step) {
-    showToast('You finished your day plan! 🎉', 3);
+    showToast('End of the plan. Open My Day Plan to revisit any activity.', 3);
     return;
   }
   showToast(`${step.label} — ${step.hint}`, 2.6);
@@ -1201,6 +1231,7 @@ function enterDayStep(step) {
   } else if (step.scene !== state.scene) {
     startSceneTransition(step.scene);
     state.transition.dayStep = step;
+    state.transition.label = step.label;
   } else {
     startDayActivity(step);
   }
@@ -1220,18 +1251,16 @@ function advanceDayPlan(skip = false) {
     enterDayStep(step);
     return;
   }
-  step.status = skip ? 'skipped' : 'done';
+  if (skip && step.status !== 'done') step.status = 'skipped';
   const next = nextTodoAfter(step);
-  if (next) next.status = 'current';
+  state.activeDayId = next?.id ?? null;
   enterDayStep(next);
 }
 
 function jumpToDayStep(id) {
   const step = state.dayPlan.find(item => item.id === id);
   if (!step || state.transition || state.car?.active) return;
-  const current = getCurrentDayStep();
-  if (current) current.status = 'todo';
-  step.status = 'current';
+  state.activeDayId = step.id;
   closeDayPlan();
   enterDayStep(step);
 }
@@ -1243,7 +1272,11 @@ function renderDayPlan() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'dayplan-item dayplan-' + step.status;
-    const icon = step.status === 'done' ? '✅' : step.status === 'skipped' ? '⏭️' : step.status === 'current' ? '👉' : '⬜';
+    if (step.id === state.activeDayId) {
+      row.classList.add('dayplan-current');
+      row.setAttribute('aria-current', 'step');
+    }
+    const icon = step.status === 'done' ? '✅' : step.status === 'skipped' ? '⏭️' : step.id === state.activeDayId ? '👉' : '⬜';
     row.innerHTML = `<span class="dayplan-icon">${icon}</span><span class="dayplan-label">${i + 1}. ${step.label}</span><span class="dayplan-hint">${step.hint}</span>`;
     row.addEventListener('click', () => jumpToDayStep(step.id));
     ui.dayplanList.append(row);
@@ -1496,7 +1529,7 @@ function findInteractableAt(x, y) {
   for (let i = state.tableMess.length - 1; i >= 0; i--) {
     const m = state.tableMess[i];
     if (!m.cleared && hitRect(x, y, { x: m.x - 18, y: m.y - 18, w: 36, h: 36 }, 8)) {
-      return { type: 'mess', item: m, label: `Tidy ${m.label}`, walkX: m.x };
+      return { type: 'mess', item: m, label: m.id === 'sketchbook' ? 'Open Sketchbook' : `Tidy ${m.label}`, walkX: m.x };
     }
   }
   // Homework notebook
@@ -1518,6 +1551,9 @@ function findInteractableAt(x, y) {
   // Art bin (when carrying mess)
   if (state.kid.carrying?.kind === 'mess' && hitRect(x, y, ART_BIN, 14)) {
     return { type: 'artBin', label: 'Drop in Art Bin', walkX: ART_BIN.x + 30 };
+  }
+  if (hitRect(x, y, ART_BIN, 10) && state.tableMess.some(item => item.id === 'sketchbook' && item.cleared)) {
+    return { type: 'sketchbook', label: 'Open Sketchbook', walkX: ART_BIN.x };
   }
   // Fort zone
   if (hitRect(x, y, FORT_ZONE, 8)) {
@@ -1553,6 +1589,8 @@ function executeTargetAction(target) {
     if (!target.item.cleared) {
       clearMessItem(target.item);
     }
+  } else if (target.type === 'sketchbook') {
+    showSketchbook();
   } else if (target.type === 'artBin') {
     if (state.kid.carrying?.kind === 'mess') {
       clearMessItem(state.kid.carrying.item);
@@ -1641,11 +1679,11 @@ function updateCar(dt) {
       const preserve = {
         fortPieces: state.fortPieces, tableMess: state.tableMess, homework: state.homework,
         bath: state.bath, bed: state.bed, playground: state.playground, school: state.school,
-        dinner: state.dinner, breakfast: state.breakfast, lunch: state.lunch, dayPlan: state.dayPlan, pendingDayEntry: state.pendingDayEntry,
+        dinner: state.dinner, breakfast: state.breakfast, lunch: state.lunch, dayPlan: state.dayPlan, activeDayId: state.activeDayId, outfitMode: state.outfitMode, pendingDayEntry: state.pendingDayEntry,
         cookiesEaten: state.cookiesEaten, timeLeft: state.timeLeft, elapsed: state.elapsed,
       };
       state.scene = dest;
-      resetGame(keepMode);
+      resetGame(keepMode, true);
       Object.assign(state, preserve);
       updateDayPlanUI();
       updateHud();
@@ -1677,9 +1715,9 @@ function drawCarOverlay(ctx) {
   const x = car.phase === 'driving' ? 120 + t * 320 : 260;
   const y = 280;
   ctx.fillStyle = '#ef4444';
-  roundRect(ctx, x, y+40, 260, 80, 16); ctx.fill();
+  roundRect(x, y+40, 260, 80, 16); ctx.fill();
   ctx.fillStyle = '#bfdbfe';
-  roundRect(ctx, x+45, y, 140, 60, 14); ctx.fill();
+  roundRect(x+45, y, 140, 60, 14); ctx.fill();
   ctx.fillStyle = '#1f2937';
   ctx.beginPath(); ctx.arc(x+60, y+125, 28, 0, Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc(x+200, y+125, 28, 0, Math.PI*2); ctx.fill();
@@ -1700,7 +1738,7 @@ function drawCarOverlay(ctx) {
   ctx.fillText(car.destination === 'school' ? 'Going to school 🏫' : 'Going home 🏠', W/2, 130);
   if (car.phase !== 'driving') {
     ctx.fillStyle = '#fde047';
-    roundRect(ctx, W/2-120, 170, 240, 56, 18); ctx.fill();
+    roundRect(W/2-120, 170, 240, 56, 18); ctx.fill();
     ctx.fillStyle = '#78350f';
     ctx.font = 'bold 24px Fredoka, system-ui, sans-serif';
     ctx.fillText('Buckle up & Go! 🚗', W/2, 206);
@@ -1776,7 +1814,7 @@ canvas.addEventListener('pointerdown', (e) => {
     state.bath.inTub = false;
   }
   if (state.scene === 'bed' && state.bed.inBed && (!hit || hit.type !== 'bedToggle')) {
-    state.bed.inBed = false;
+    leaveBed();
   }
   if (state.scene === 'bath' && state.bath.toiletBusyTimer > 0) return;
 
@@ -1838,10 +1876,14 @@ window.addEventListener('pointerup', (e) => {
       return;
     }
   } else {
+    if (drag.item.id === 'sketchbook') {
+      showSketchbook();
+      return;
+    }
     // Treated as a click — walk over and pick up / tidy / splash!
     state.kid.inFort = false;
     state.bath.inTub = false;
-    state.bed.inBed = false;
+    leaveBed();
     const walkX =
       drag.type === 'fortPiece' || drag.type === 'bathToy' || drag.type === 'bedToy'
         ? drag.item.x + drag.item.w / 2
@@ -1991,13 +2033,13 @@ function update(dt) {
           dinner: state.dinner,
           breakfast: state.breakfast,
           lunch: state.lunch,
-          dayPlan: state.dayPlan, pendingDayEntry: state.pendingDayEntry,
+          dayPlan: state.dayPlan, activeDayId: state.activeDayId, outfitMode: state.outfitMode, pendingDayEntry: state.pendingDayEntry,
           cookiesEaten: state.cookiesEaten,
           timeLeft: state.timeLeft,
           elapsed: state.elapsed,
         };
         state.scene = tr.nextScene;
-        resetGame(keepMode);
+        resetGame(keepMode, true);
         // restore progress across scene transitions
         Object.assign(state, preserve);
         updateDayPlanUI();
@@ -2817,7 +2859,7 @@ function drawKid(x, y, peekingOnly = false) {
       ctx.stroke();
     }
 
-    const wearingPjs = state.scene === 'bath' && state.bath.pajamasOn;
+    const wearingPjs = state.outfitMode === 'pajamas';
 
     // Legs
     ctx.strokeStyle = wearingPjs
@@ -3213,7 +3255,6 @@ function render() {
     drawKid(state.kid.x, state.kid.y, false);
   }
   drawParticlesAndOverlay();
-  drawCarOverlay(ctx);
 }
 
 // ---------- Setup Pickers & Buttons ----------
@@ -3349,11 +3390,13 @@ ui.btnEndFree.addEventListener('click', () => {
   ui.endModal.hidden = true;
   state.mode = 'freeplay';
   state.paused = false;
+  updateDayPlanUI();
   updateHud();
   showToast('Free Play unlocked! Keep hanging out in Fort HQ!', 2.6);
 });
 
 ui.btnEndAgain.addEventListener('click', () => {
+  state.scene = DAY_PLAN[0].scene;
   resetGame('playing');
 });
 

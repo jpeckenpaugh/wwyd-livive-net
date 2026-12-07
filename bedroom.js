@@ -87,7 +87,7 @@ export function findBedInteractable(state, x, y) {
   if (hitRect(x, y, BED_ZONES.WARDROBE, 8)) {
     return {
       type: 'getDressed',
-      label: state.kid?.outfitMode === 'school' ? 'Already dressed for school ✓' : 'Get Dressed for School 👕',
+      label: state.outfitMode === 'school' ? 'Already dressed for school ✓' : 'Get Dressed for School 👕',
       walkX: 740,
     };
   }
@@ -399,7 +399,7 @@ export function drawBedScene(ctx, state, drawKid, drawPet) {
   roundRect(ctx, wd.x+6, wd.y+8, wd.w-12, wd.h-16, 6); ctx.fill();
   ctx.fillStyle = '#fef3c7';
   ctx.font = 'bold 11px Fredoka, system-ui, sans-serif'; ctx.textAlign='center';
-  ctx.fillText(state.kid?.outfitMode === 'school' ? 'DRESSED ✓' : 'GET DRESSED', wd.x+wd.w/2, wd.y+wd.h+16);
+  ctx.fillText(state.outfitMode === 'school' ? 'DRESSED ✓' : 'GET DRESSED', wd.x+wd.w/2, wd.y+wd.h+16);
 
   // Study Desk + School Backpack
   ctx.fillStyle = '#b07d4f';

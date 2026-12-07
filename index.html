@@ -208,6 +208,7 @@
         </div>
       </div>
 
+      <p id="day-narration" class="controls-strip" aria-live="polite" hidden></p>
       <p id="controls-strip" class="controls-strip controls-hint">
         Tap or drag fort pieces and art supplies. Tap the cookie jar for a speed boost.
       </p>
@@ -221,6 +222,22 @@
     </nav>
   </div>
 
+  <dialog id="sketchbook" aria-labelledby="sketch-title">
+    <header><h2 id="sketch-title">My Sketchbook</h2><button id="close-book" type="button">Back to room</button></header>
+    <div class="art-tools">
+      <label>My drawings <select id="art-pages"></select></label>
+      <button id="new-page" type="button">New page</button>
+      <label>Title <input id="art-name" maxlength="60" /></label>
+    </div>
+    <div class="art-tools">
+      <label>Tool <select id="art-tool"><option>Pencil</option><option>Pen</option><option>Colored pencil</option><option>Marker</option><option>Paint</option></select></label>
+      <label>Color <input type="color" id="art-color" value="#344155" /></label>
+      <label>Width <input type="range" id="art-width" min="1" max="20" value="3" /></label>
+      <button id="art-undo" type="button">Undo</button>
+    </div>
+    <svg id="art-paper" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" aria-label="Drawing paper"><rect width="800" height="440" fill="white"/></svg>
+    <footer><span id="art-status" role="status"></span><button id="art-export" type="button">Download SVG</button></footer>
+  </dialog>
   <script type="module" src="game.js"></script>
 </body>
 </html>
