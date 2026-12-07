@@ -16,12 +16,11 @@ import {
   PLAYGROUND_CHECKINS,
   SCHOOL_CHECKINS,
   TEACHER_PROMPTS,
-  DINNER_STEPS,
-  DINNER_LINES,
-  BREAKFAST_STEPS,
-  LUNCH_STEPS,
-  MEAL_LINES,
+  MEAL_CONFIGS,
   DAY_PLAN,
+  DAY_PACKS,
+  BEACH_CHECKINS,
+  ZOO_CHECKINS,
 } from './data.js';
 import {
   BATH_ZONES,
@@ -54,6 +53,20 @@ import {
   drawSchoolScene,
   drawCafeteria,
 } from './school.js';
+import {
+  BEACH_SHELLS,
+  createBeachState,
+  getBeachScore,
+  findBeachInteractable,
+  drawBeachScene,
+} from './beach.js';
+import {
+  ZOO_ANIMALS,
+  createZooState,
+  getZooScore,
+  findZooInteractable,
+  drawZooScene,
+} from './zoo.js';
 
 const W = 960;
 const H = 540;
@@ -95,6 +108,8 @@ const ui = {
   controlsStrip: document.getElementById('controls-strip'),
   // Title modal
   titleModal: document.getElementById('modal-title'),
+  titleDesc: document.getElementById('title-desc'),
+  dayPicker: document.getElementById('day-picker'),
   scenePicker: document.getElementById('scene-picker'),
   kidPicker: document.getElementById('kid-picker'),
   petPicker: document.getElementById('pet-picker'),
@@ -152,9 +167,11 @@ function pickRandomParentTone() {
 }
 
 const state = {
-  scene: 'fort', // 'fort' | 'bath' | 'bed' | 'playground' | 'school'
+  scene: 'fort', // 'fort' | 'bath' | 'bed' | 'playground' | 'school' | 'beach' | 'zoo'
   mode: 'title', // 'title' | 'playing' | 'freeplay' | 'ended'
   paused: false,
+  dayPackId: 'school-day',
+  dayDuration: TOTAL_TIME,
   timeLeft: TOTAL_TIME,
   elapsed: 0,
   kidPreset: KID_PRESETS[0],
@@ -165,6 +182,9 @@ const state = {
   bed: createBedState(BACKPACK_COLORS[0]),
   playground: createPlaygroundState(),
   school: createSchoolState(),
+  beach: createBeachState(),
+  zoo: createZooState(),
+  picnic: { active: false, step: 0, done: false, log: [] },
   dinner: { active: false, step: 0, done: false, log: [] },
   car: { active: false, phase: 'idle', timer: 0, destination: null },
   activeDayId: DAY_PLAN[0].id,
@@ -225,6 +245,44 @@ const state = {
   transition: null, // { phase: 'walkOut'|'fadeOut'|'fadeIn'|'walkIn', nextScene, alpha, label }
 };
 
+function getDayPack(id = state.dayPackId) {
+  return DAY_PACKS.find((pack) => pack.id === id) || DAY_PACKS[0];
+}
+
+function getDayScenes(pack = getDayPack()) {
+  return pack.scenes
+    .map((id) => SCENES.find((scene) => scene.id === id))
+    .filter(Boolean);
+}
+
+function getMealConfig(type) {
+  return MEAL_CONFIGS[type] || MEAL_CONFIGS.dinner;
+}
+
+function getMealState(type) {
+  if (type === 'breakfast') return state.breakfast;
+  if (type === 'lunch') return state.lunch;
+  if (type === 'picnic') return state.picnic;
+  return state.dinner;
+}
+
+function resetDayPlan(pack = getDayPack()) {
+  state.dayDuration = pack.duration || TOTAL_TIME;
+  state.dayPlan = pack.steps.map((step) => ({ ...step, status: 'todo' }));
+  state.activeDayId = pack.steps[0]?.id ?? null;
+  state.pendingDayEntry = false;
+}
+
+function selectDayPack(pack) {
+  state.dayPackId = pack.id;
+  state.scene = pack.startScene;
+  resetDayPlan(pack);
+  state.timeLeft = state.dayDuration;
+  if (ui.titleDesc) ui.titleDesc.textContent = pack.blurb;
+  initPickers();
+  updateDayPlanUI();
+}
+
 function shuffle(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -261,7 +319,7 @@ function spawnParticles(x, y, color, count = 12, kind = 'spark') {
 function resetGame(mode = 'playing', changingRooms = false) {
   state.mode = mode;
   state.paused = false;
-  state.timeLeft = TOTAL_TIME;
+  state.timeLeft = state.dayDuration || TOTAL_TIME;
   state.elapsed = 0;
 
   state.kid = {
@@ -329,18 +387,21 @@ function resetGame(mode = 'playing', changingRooms = false) {
   state.bed = createBedState(state.backpackColor);
   state.playground = createPlaygroundState();
   state.school = createSchoolState();
+  state.beach = createBeachState();
+  state.zoo = createZooState();
   state.dinner = { active: false, step: 0, done: false, log: [] };
   state.breakfast = { active:false, step:0, done:false, log:[] };
   state.lunch = { active:false, step:0, done:false, log:[] };
-  state.car = { active: false, phase: 'idle', timer: 0, destination: null };
-  state.activeDayId = DAY_PLAN[0].id;
+  state.picnic = { active:false, step:0, done:false, log:[] };
+  state.car = { active: false, phase: 'idle', timer: 0, destination: null, stepId: null };
   state.outfitMode = state.scene === 'bed' ? 'pajamas' : 'school';
-  state.pendingDayEntry = false;
-  state.dayPlan = DAY_PLAN.map(step => ({ ...step, status: 'todo' }));
+  resetDayPlan();
 
   // scene-specific starting positions
   if (state.scene === 'playground') { state.kid.x = 120; state.pet.x = 170; }
   if (state.scene === 'school') { state.kid.x = 140; state.pet.x = 190; }
+  if (state.scene === 'beach') { state.kid.x = 235; state.pet.x = 300; }
+  if (state.scene === 'zoo') { state.kid.x = 230; state.pet.x = 295; }
   if (state.scene === 'bath') { state.kid.x = 360; state.pet.x = 430; }
   if (state.scene === 'bed') {
     state.kid.x = 120; state.pet.x = 200;
@@ -359,7 +420,7 @@ function resetGame(mode = 'playing', changingRooms = false) {
   updateHud();
   updateDayPlanUI();
   if (mode === 'playing') {
-    showToast(getCurrentDayStep().hint, 4);
+    showToast(getCurrentDayStep()?.hint || 'Your day is ready!', 4);
   } else if (state.scene === 'bath') {
     showToast(mode === 'freeplay' ? 'Free Play Bath Time! Pop bubbles, brush teeth & get cozy.' : 'Take a bubble bath, use the restroom, wash hands, brush teeth & grab cozy PJs!', 3.8);
   } else if (state.scene === 'bed') {
@@ -368,6 +429,10 @@ function resetGame(mode = 'playing', changingRooms = false) {
     showToast('Playground time! Try the slide, swings, and sandbox. 🚗 Car can drive you to school or home.', 3.8);
   } else if (state.scene === 'school') {
     showToast('School day! Say hi to the teacher, do desk work, and put your backpack in the cubby.', 3.8);
+  } else if (state.scene === 'beach') {
+    showToast('Beach day! Build a sandcastle, splash in the waves, and collect shells. 🏖️', 3.8);
+  } else if (state.scene === 'zoo') {
+    showToast('Zoo day! Visit the animals, petting zoo, and train. 🦁', 3.8);
   } else {
     showToast(mode === 'freeplay' ? 'Free Play! Build your fort, pet your buddy, and hang out.' : 'Build your Blanket Fort, clear the table & finish homework before dinner!', 3.6);
   }
@@ -391,8 +456,10 @@ function getClearedMessCount() {
 }
 
 function nextScene() {
-  const index = SCENES.findIndex((scene) => scene.id === state.scene);
-  return SCENES[(index + 1) % SCENES.length];
+  const scenes = state.mode === 'freeplay' ? SCENES : getDayScenes();
+  const index = scenes.findIndex((scene) => scene.id === state.scene);
+  if (index < 0) return scenes[0] || SCENES[0];
+  return scenes[(index + 1) % scenes.length];
 }
 
 function updateHud() {
@@ -454,6 +521,45 @@ function updateHud() {
     ui.controlsStrip.innerHTML = state.mode === 'playing' && ['wake', 'ready', 'dress'].includes(state.activeDayId)
       ? 'Tap the floor to get up. Tap the wardrobe to change clothes.'
       : 'Tap or drag toys into the Toy Chest • Tap the Star Lamp ✨ for glow-in-the-dark stars • Pick a bedtime story 📖 • Tuck into bed 🛏️';
+    return;
+  }
+
+  if (state.scene === 'beach') {
+    const beach = state.beach;
+    const score = getBeachScore(beach);
+    ui.cozyBar.style.width = `${score}%`;
+    ui.cozyText.textContent = `${score}% Beach Day`;
+
+    ui.pillFort.textContent = `🏰 Sandcastle ${beach.sandcastle}/3`;
+    ui.pillFort.classList.toggle('done', beach.sandcastle >= 3);
+    ui.pillTable.textContent = `🐚 Shells ${beach.shells.size}/3`;
+    ui.pillTable.classList.toggle('done', beach.shells.size >= BEACH_SHELLS.length);
+    ui.pillHw.textContent = beach.swimDone ? '🌊 Waves ✓' : '🌊 Splash Time';
+    ui.pillHw.classList.toggle('done', beach.swimDone);
+
+    ui.btnRing.textContent = beach.picnicDone ? '🚗 Drive Home' : '🧺 Picnic Lunch';
+    ui.controlsStrip.innerHTML =
+      'Tap the sandcastle to build it • Splash in the waves • Collect 3 shells • Have a picnic lunch 🧺 • Car drives home 🚗';
+    return;
+  }
+
+  if (state.scene === 'zoo') {
+    const zoo = state.zoo;
+    const score = getZooScore(zoo);
+    const visited = Object.values(zoo.visited).filter(Boolean).length;
+    ui.cozyBar.style.width = `${score}%`;
+    ui.cozyText.textContent = `${score}% Zoo Day`;
+
+    ui.pillFort.textContent = `🐘 Animals ${visited}/3`;
+    ui.pillFort.classList.toggle('done', visited === 3);
+    ui.pillTable.textContent = zoo.pettingDone ? '🐐 Petting Zoo ✓' : '🐐 Petting Zoo';
+    ui.pillTable.classList.toggle('done', zoo.pettingDone);
+    ui.pillHw.textContent = zoo.trainRide ? '🚂 Train ✓' : '🚂 Zoo Train';
+    ui.pillHw.classList.toggle('done', zoo.trainRide);
+
+    ui.btnRing.textContent = zoo.picnicDone ? '🚗 Drive Home' : '🧺 Picnic Lunch';
+    ui.controlsStrip.innerHTML =
+      'Tap the elephants, monkeys, and giraffes • Visit the petting zoo 🐐 • Ride the train 🚂 • Picnic lunch 🧺 • Car drives home 🚗';
     return;
   }
 
@@ -987,6 +1093,23 @@ function openDadDialogue() {
       : !b.storyRead || !b.starLampOn
         ? BEDROOM_CHECKINS.almostCozy
         : BEDROOM_CHECKINS.allCozy;
+  } else if (state.scene === 'beach') {
+    speaker = 'Mom';
+    const beach = state.beach;
+    scenario = beach.sandcastle >= 3 && beach.swimDone && beach.shells.size >= BEACH_SHELLS.length
+      ? BEACH_CHECKINS.allDone
+      : beach.sandcastle > 0 || beach.swimDone || beach.shells.size > 0
+        ? BEACH_CHECKINS.almostDone
+        : BEACH_CHECKINS.sunscreen;
+  } else if (state.scene === 'zoo') {
+    speaker = 'Dad';
+    const zoo = state.zoo;
+    const visited = Object.values(zoo.visited).filter(Boolean).length;
+    scenario = visited >= 3 && zoo.pettingDone && zoo.trainRide
+      ? ZOO_CHECKINS.allDone
+      : visited > 0 || zoo.pettingDone || zoo.trainRide
+        ? ZOO_CHECKINS.almostDone
+        : ZOO_CHECKINS.start;
   } else {
     const messLeft = state.tableMess.some((m) => !m.cleared);
     scenario = messLeft
@@ -1090,6 +1213,13 @@ function resolveDadChoice(effect) {
     startSceneTransition('playground');
   } else if (effect === 'teacherTalk') {
     openTeacherPrompt();
+  } else if (effect === 'cheer') {
+    sfx.sparkle();
+    spawnParticles(state.kid.x + 20, state.kid.y - 70, '#fde047', 12, 'spark');
+    const lines = state.scene === 'beach'
+      ? ['Mom: “That sandcastle is amazing!”', 'Mom: “Look at all those shells!”', 'Mom: “Best beach day ever!”']
+      : ['Dad: “The giraffes are so tall!”', 'Dad: “That train was fun, huh?”', 'Dad: “You are a great zoo guide!”'];
+    showToast(lines[Math.floor(Math.random() * lines.length)], 2.8);
   } else if (effect === 'finish') {
     finishAfternoon();
   }
@@ -1114,6 +1244,110 @@ function playPlaygroundActivity(activity) {
     showToast('That was fun again! 😄', 1.6);
   }
   updateHud();
+}
+
+function checkBeachProgress() {
+  const beach = state.beach;
+  const step = state.dayPlan.find((item) => item.id === 'beach_fun');
+  if (!step || step.status === 'done') return;
+  if (beach.sandcastle >= 3 && beach.swimDone && beach.shells.size >= BEACH_SHELLS.length) {
+    markDayStepDone('beach_fun');
+    showToast('Beach mission complete! Sandcastle, waves, and shells! 🏰🌊🐚', 3.4);
+  }
+}
+
+function buildSandcastle() {
+  const beach = state.beach;
+  if (beach.sandcastle >= 3) {
+    showToast('Your sandcastle is magnificent! 🏰✨', 2.2);
+    return;
+  }
+  beach.sandcastle += 1;
+  sfx.tidy();
+  spawnParticles(215, 350, '#fcd34d', 14, 'spark');
+  showToast(beach.sandcastle >= 3 ? 'Sandcastle complete! It has towers and a flag! 🏰' : 'Pat, pat, pat... the sandcastle is taking shape!', 2.4);
+  checkBeachProgress();
+  updateHud();
+}
+
+function splashInWaves() {
+  const beach = state.beach;
+  beach.swimDone = true;
+  beach.splashCount += 1;
+  sfx.bubble();
+  spawnParticles(650, 330, '#7dd3fc', 18, 'spark');
+  showToast('Splash! The waves are cool and fizzy! 🌊', 2.2);
+  checkBeachProgress();
+  updateHud();
+}
+
+function collectShell() {
+  const beach = state.beach;
+  const next = BEACH_SHELLS.find((shell) => !beach.shells.has(shell.id));
+  if (!next) {
+    showToast('Your shell bucket is full! 🐚', 1.8);
+    return;
+  }
+  beach.shells.add(next.id);
+  sfx.pickup();
+  spawnParticles(next.x, next.y, next.color, 10, 'spark');
+  showToast(beach.shells.size >= BEACH_SHELLS.length ? 'All 3 shells collected! 🐚✨' : `Found a shell! ${beach.shells.size}/3 🐚`, 2.2);
+  checkBeachProgress();
+  updateHud();
+}
+
+function openBeachPicnic() {
+  openMealSequence('picnic', 'beach_lunch');
+}
+
+function checkZooProgress() {
+  const zoo = state.zoo;
+  const animalsDone = Object.values(zoo.visited).filter(Boolean).length;
+  const animalStep = state.dayPlan.find((item) => item.id === 'zoo_animals');
+  if (animalStep && animalStep.status !== 'done' && animalsDone >= 3) {
+    markDayStepDone('zoo_animals');
+    showToast('You visited all three animal exhibits! 🐘🐒🦒', 3.2);
+  }
+  const funStep = state.dayPlan.find((item) => item.id === 'zoo_fun');
+  if (funStep && funStep.status !== 'done' && zoo.pettingDone && zoo.trainRide) {
+    markDayStepDone('zoo_fun');
+    showToast('Petting zoo and train ride complete! 🐐🚂', 3.2);
+  }
+}
+
+function visitZooAnimal(animalId) {
+  const zoo = state.zoo;
+  const animal = ZOO_ANIMALS.find((item) => item.id === animalId);
+  if (!animal) return;
+  const firstVisit = !zoo.visited[animalId];
+  zoo.visited[animalId] = true;
+  sfx.sparkle();
+  spawnParticles(animal.zone.x + animal.zone.w / 2, animal.zone.y + animal.zone.h / 2, '#fde047', 14, 'spark');
+  showToast(firstVisit ? `${animal.emoji} Hello, ${animal.label.toLowerCase()}!` : `${animal.emoji} The ${animal.label.toLowerCase()} wave back!`, 2.4);
+  checkZooProgress();
+  updateHud();
+}
+
+function visitPettingZoo() {
+  state.zoo.pettingDone = true;
+  sfx.purr();
+  spawnParticles(760, 330, '#fbbf24', 12, 'heart');
+  showToast('The goats and sheep are so friendly! 🐐🐑', 2.4);
+  checkZooProgress();
+  updateHud();
+}
+
+function rideZooTrain() {
+  state.zoo.trainRide = true;
+  sfx.sparkle();
+  spawnParticles(800, 452, '#ef4444', 16, 'spark');
+  showToast('Choo choo! The zoo train is so fun! 🚂', 2.4);
+  checkZooProgress();
+  updateHud();
+}
+
+function openZooPicnic() {
+  openMealSequence('picnic', 'zoo_lunch');
 }
 
 function openTeacherPrompt() {
@@ -1226,8 +1460,8 @@ function enterDayStep(step) {
     return;
   }
   showToast(`${step.label} — ${step.hint}`, 2.6);
-  if (step.id === 'drive_school' || step.id === 'drive_home') {
-    startCarDrive(step.scene);
+  if (step.kind === 'travel' || step.destination) {
+    startCarDrive(step.destination || step.scene, step.id);
   } else if (step.scene !== state.scene) {
     startSceneTransition(step.scene);
     state.transition.dayStep = step;
@@ -1238,9 +1472,16 @@ function enterDayStep(step) {
 }
 
 function startDayActivity(step) {
-  if (['breakfast', 'lunch', 'dinner'].includes(step.id)) {
-    if (state[step.id].done) markDayStepDone(step.id);
-    else openMealSequence(step.id);
+  if (!step) return;
+  if (step.kind === 'meal' || step.meal) {
+    const mealType = step.meal || step.id;
+    const meal = getMealState(mealType);
+    if (meal?.done) markDayStepDone(step.id);
+    else openMealSequence(mealType, step.id);
+    return;
+  }
+  if (step.kind === 'activity') {
+    showToast(step.hint, 2.6);
   }
 }
 
@@ -1294,21 +1535,21 @@ function closeDayPlan() {
   state.paused = false;
 }
 
-function openMealSequence(type = 'dinner') {
-  const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
-  const steps = type === 'breakfast' ? BREAKFAST_STEPS : type === 'lunch' ? LUNCH_STEPS : DINNER_STEPS;
-  const lines = (MEAL_LINES && MEAL_LINES[type]) || DINNER_LINES;
+function openMealSequence(type = 'dinner', stepId = null) {
+  const meal = getMealState(type);
+  const config = getMealConfig(type);
   if (meal?.done) {
     if (type === 'dinner') finishAfternoon(true);
-    else showToast(type === 'breakfast' ? 'Breakfast already done! 🥞' : 'Lunch already done! 🥪', 1.8);
+    else showToast(config.donePrompt, 1.8);
     return;
   }
   state.paused = true;
   meal.active = true; meal.step = 0; meal.done = false; meal.log = [];
   state.activeMealType = type;
+  state.activeMealStepId = stepId;
   ui.dinnerModal.classList.toggle('cafeteria', type === 'lunch');
   if (type === 'lunch') drawCafeteria(document.getElementById('cafeteria-view'));
-  ui.btnDinnerClose.textContent = type === 'lunch' ? 'Back to Class' : 'Yum! Back to Room';
+  ui.btnDinnerClose.textContent = config.closeLabel;
   ui.dinnerModal.hidden = false;
   ui.btnDinnerClose.hidden = true;
   renderMealStep();
@@ -1316,18 +1557,16 @@ function openMealSequence(type = 'dinner') {
 
 function renderMealStep() {
   const type = state.activeMealType || 'dinner';
-  const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
-  const steps = type === 'breakfast' ? BREAKFAST_STEPS : type === 'lunch' ? LUNCH_STEPS : DINNER_STEPS;
-  const lines = (MEAL_LINES && MEAL_LINES[type]) || DINNER_LINES;
+  const config = getMealConfig(type);
+  const meal = getMealState(type);
+  const steps = config.steps;
   const step = steps[meal.step];
   const total = steps.length;
-  const titleMap = { breakfast: '🥞 Breakfast with Family', lunch: '🥪 School Cafeteria', dinner: '🍽️ Dinner with Family' };
-  ui.dinnerTitle.textContent = titleMap[type];
+  ui.dinnerTitle.textContent = config.title;
   ui.dinnerProgress.textContent = `Step ${Math.min(meal.step + 1, total)} of ${total}`;
-  ui.dinnerPrompt.textContent = step ? step.label : (titleMap[type] || 'Meal time!');
-  const emojis = type === 'breakfast' ? ['🥣🍓', '🥞🍌', '😋🥛'] : type === 'lunch' ? ['🍎🥪', '🧃🍽️', '😋🍪'] : ['🍽️🥛', '🥘🥗🍝', '🍝😋🥛'];
-  ui.dinnerEmoji.textContent = emojis[meal.step] || '🍽️';
-  ui.dinnerLine.textContent = lines[Math.floor(Math.random() * lines.length)];
+  ui.dinnerPrompt.textContent = step ? step.label : (config.title || 'Meal time!');
+  ui.dinnerEmoji.textContent = config.emojis?.[meal.step] || '🍽️';
+  ui.dinnerLine.textContent = config.lines[Math.floor(Math.random() * config.lines.length)];
   ui.dinnerChoices.replaceChildren();
   if (!step) { ui.btnDinnerClose.hidden = false; return; }
   const btn = document.createElement('button');
@@ -1340,9 +1579,16 @@ function renderMealStep() {
     meal.step += 1;
     if (meal.step >= steps.length) {
       meal.done = true; meal.active = false;
-      if (type === 'breakfast') { markDayStepDone('breakfast'); ui.dinnerPrompt.textContent = 'Breakfast was yummy! Ready for school.'; ui.dinnerEmoji.textContent = '🥞👨‍👩‍👧💖'; ui.dinnerLine.textContent = 'Mom & Dad: "Great breakfast! Have an awesome school day!"'; }
-      else if (type === 'lunch') { markDayStepDone('lunch'); ui.dinnerPrompt.textContent = 'Lunch is done! Time for recess or class.'; ui.dinnerEmoji.textContent = '🥪🧃✨'; ui.dinnerLine.textContent = 'That was a good lunch break!'; }
-      else { markDayStepDone('dinner'); ui.dinnerPrompt.textContent = 'Dinner was delicious! Everyone helped and ate together.'; ui.dinnerEmoji.textContent = '👨‍👩‍👧🍽️💖'; ui.dinnerLine.textContent = 'Mom & Dad: "Thanks for eating with us. That was a great family dinner!"'; }
+      const defaultStepId = type === 'breakfast' ? 'breakfast' : type === 'lunch' ? 'lunch' : type === 'picnic' ? null : 'dinner';
+      const completedStepId = state.activeMealStepId || defaultStepId;
+      if (completedStepId) markDayStepDone(completedStepId);
+      if (type === 'picnic') {
+        if (state.scene === 'beach') state.beach.picnicDone = true;
+        if (state.scene === 'zoo') state.zoo.picnicDone = true;
+      }
+      ui.dinnerPrompt.textContent = config.donePrompt;
+      ui.dinnerEmoji.textContent = '😋✨💖';
+      ui.dinnerLine.textContent = config.doneLine;
       ui.dinnerProgress.textContent = 'All done!';
       ui.dinnerChoices.replaceChildren();
       ui.btnDinnerClose.hidden = false;
@@ -1361,8 +1607,9 @@ if (ui.btnDinnerClose) {
     ui.dinnerModal.hidden = true;
     state.paused = false;
     const type = state.activeMealType || 'dinner';
-    const meal = type === 'breakfast' ? state.breakfast : type === 'lunch' ? state.lunch : state.dinner;
+    const meal = getMealState(type);
     meal.active = false;
+    state.activeMealStepId = null;
     if (type === 'dinner' && state.mode === 'playing' && state.timeLeft <= 0) finishAfternoon(true);
   });
 }
@@ -1376,6 +1623,43 @@ function finishAfternoon(fromDinner = false) {
   ui.brushModal.hidden = true;
   ui.storyModal.hidden = true;
   sfx.bell();
+
+  const pack = getDayPack();
+  if (pack.id === 'beach-day' || pack.id === 'zoo-day') {
+    const storyDone = state.bed?.storyRead ? 'Read ✓' : 'Not yet';
+    if (pack.id === 'beach-day') {
+      const beach = state.beach;
+      ui.endTitle.textContent = beach.sandcastle >= 3 && beach.picnicDone
+        ? '🏖️ Beach Day Champion!'
+        : '☀️ Happy Beach Explorer!';
+      ui.endSubtitle.textContent = 'Sandy toes, salty air, and a cozy picnic. Here is how your beach day went:';
+      ui.endStats.innerHTML = `
+        <div class="stat-card"><span>🏰 Sandcastle</span><strong>${beach.sandcastle} / 3 ${beach.sandcastle >= 3 ? '✓' : ''}</strong></div>
+        <div class="stat-card"><span>🌊 Waves</span><strong>${beach.swimDone ? 'Splashed! ✓' : 'Not yet'}</strong></div>
+        <div class="stat-card"><span>🐚 Seashells</span><strong>${beach.shells.size} / ${BEACH_SHELLS.length}</strong></div>
+        <div class="stat-card"><span>🧺 Picnic</span><strong>${beach.picnicDone ? 'Yummy! ✓' : 'Not yet'}</strong></div>
+        <div class="stat-card"><span>📖 Bedtime Story</span><strong>${storyDone}</strong></div>
+        <div class="stat-card"><span>🌙 Day</span><strong>${state.dayPlan.filter((s) => s.status === 'done').length} / ${state.dayPlan.length} steps done</strong></div>
+      `;
+    } else {
+      const zoo = state.zoo;
+      const visited = Object.values(zoo.visited).filter(Boolean).length;
+      ui.endTitle.textContent = visited === 3 && zoo.trainRide
+        ? '🦁 Zoo Day Expert!'
+        : '🐘 Happy Zoo Explorer!';
+      ui.endSubtitle.textContent = 'What a wild day! Here is how your zoo day went:';
+      ui.endStats.innerHTML = `
+        <div class="stat-card"><span>🐘 Animals Visited</span><strong>${visited} / 3</strong></div>
+        <div class="stat-card"><span>🐐 Petting Zoo</span><strong>${zoo.pettingDone ? 'Visited! ✓' : 'Not yet'}</strong></div>
+        <div class="stat-card"><span>🚂 Zoo Train</span><strong>${zoo.trainRide ? 'Ridden! ✓' : 'Not yet'}</strong></div>
+        <div class="stat-card"><span>🧺 Picnic</span><strong>${zoo.picnicDone ? 'Yummy! ✓' : 'Not yet'}</strong></div>
+        <div class="stat-card"><span>📖 Bedtime Story</span><strong>${storyDone}</strong></div>
+        <div class="stat-card"><span>🌙 Day</span><strong>${state.dayPlan.filter((s) => s.status === 'done').length} / ${state.dayPlan.length} steps done</strong></div>
+      `;
+    }
+    ui.endModal.hidden = false;
+    return;
+  }
 
   if (state.scene === 'bed') {
     const b = state.bed;
@@ -1419,6 +1703,41 @@ function finishAfternoon(fromDinner = false) {
       <div class="stat-card"><span>🪥 Brush Teeth</span><strong>${b.teethBrushed ? 'Sparkly Smile! ⭐' : 'Not yet'}</strong></div>
       <div class="stat-card"><span>🚽 Restroom &amp; Soap</span><strong>${b.toiletUsed ? '✓' : '—'} / ${b.handsWashed ? 'Washed ✓' : '—'}</strong></div>
       <div class="stat-card"><span>🌙 Cozy PJs &amp; Bubbles</span><strong>${b.pajamasOn ? 'Star PJs ✓' : 'Day Clothes'} • ${b.bubblesPopped} 🫧</strong></div>
+    `;
+    ui.endModal.hidden = false;
+    return;
+  }
+
+  if (state.scene === 'beach') {
+    const beach = state.beach;
+    const score = getBeachScore(beach);
+    ui.endTitle.textContent = beach.picnicDone && beach.sandcastle >= 3
+      ? '🏖️ Beach Day Champion!'
+      : '☀️ Happy Beach Explorer!';
+    ui.endSubtitle.textContent = 'Sandy toes, salty air, and a cozy picnic. Here is your beach report:';
+    ui.endStats.innerHTML = `
+      <div class="stat-card"><span>🏰 Sandcastle</span><strong>${beach.sandcastle} / 3 ${beach.sandcastle >= 3 ? '✓' : ''}</strong></div>
+      <div class="stat-card"><span>🌊 Waves</span><strong>${beach.swimDone ? 'Splashed! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🐚 Seashells</span><strong>${beach.shells.size} / ${BEACH_SHELLS.length}</strong></div>
+      <div class="stat-card"><span>🧺 Picnic</span><strong>${beach.picnicDone ? 'Yummy! ✓' : 'Not yet'} • ${score}% Beach Day</strong></div>
+    `;
+    ui.endModal.hidden = false;
+    return;
+  }
+
+  if (state.scene === 'zoo') {
+    const zoo = state.zoo;
+    const visited = Object.values(zoo.visited).filter(Boolean).length;
+    const score = getZooScore(zoo);
+    ui.endTitle.textContent = visited === 3 && zoo.trainRide
+      ? '🦁 Zoo Day Expert!'
+      : '🐘 Happy Zoo Explorer!';
+    ui.endSubtitle.textContent = 'What a wild day! Here is your zoo report:';
+    ui.endStats.innerHTML = `
+      <div class="stat-card"><span>🐘 Animals Visited</span><strong>${visited} / 3</strong></div>
+      <div class="stat-card"><span>🐐 Petting Zoo</span><strong>${zoo.pettingDone ? 'Visited! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🚂 Zoo Train</span><strong>${zoo.trainRide ? 'Ridden! ✓' : 'Not yet'}</strong></div>
+      <div class="stat-card"><span>🧺 Picnic</span><strong>${zoo.picnicDone ? 'Yummy! ✓' : 'Not yet'} • ${score}% Zoo Day</strong></div>
     `;
     ui.endModal.hidden = false;
     return;
@@ -1510,6 +1829,12 @@ function findInteractableAt(x, y) {
   }
   if (state.scene === 'school') {
     return findSchoolInteractable(state, x, y);
+  }
+  if (state.scene === 'beach') {
+    return findBeachInteractable(state, x, y);
+  }
+  if (state.scene === 'zoo') {
+    return findZooInteractable(state, x, y);
   }
   // Dad when peeking, OR click doorway (above cookie jar) to walk to Bath Time!
   if (hitRect(x, y, DAD_DOOR, 10) && !hitRect(x, y, COOKIE_JAR, 8)) {
@@ -1651,12 +1976,94 @@ function executeTargetAction(target) {
     doSchoolDeskWork();
   } else if (target.type === 'schoolCubby') {
     hangBackpackInCubby();
+  } else if (target.type === 'beachSandcastle') {
+    buildSandcastle();
+  } else if (target.type === 'beachSwim') {
+    splashInWaves();
+  } else if (target.type === 'beachShells') {
+    collectShell();
+  } else if (target.type === 'beachPicnic') {
+    openBeachPicnic();
+  } else if (target.type === 'zooAnimal') {
+    visitZooAnimal(target.animal);
+  } else if (target.type === 'zooPetting') {
+    visitPettingZoo();
+  } else if (target.type === 'zooTrain') {
+    rideZooTrain();
+  } else if (target.type === 'zooPicnic') {
+    openZooPicnic();
   }
 }
 
-function startCarDrive(destination) {
+function snapshotProgress() {
+  return {
+    fortPieces: state.fortPieces,
+    tableMess: state.tableMess,
+    homework: state.homework,
+    bath: state.bath,
+    bed: state.bed,
+    playground: state.playground,
+    school: state.school,
+    beach: state.beach,
+    zoo: state.zoo,
+    dinner: state.dinner,
+    breakfast: state.breakfast,
+    lunch: state.lunch,
+    picnic: state.picnic,
+    dayPlan: state.dayPlan,
+    activeDayId: state.activeDayId,
+    dayPackId: state.dayPackId,
+    dayDuration: state.dayDuration,
+    outfitMode: state.outfitMode,
+    pendingDayEntry: state.pendingDayEntry,
+    cookiesEaten: state.cookiesEaten,
+    timeLeft: state.timeLeft,
+    elapsed: state.elapsed,
+  };
+}
+
+function restoreProgress(snapshot) {
+  Object.assign(state, snapshot);
+}
+
+function travelLabel(destination) {
+  if (destination === 'school') return 'Going to school 🏫';
+  if (destination === 'playground') return 'Going to the playground 🛝';
+  if (destination === 'beach') return 'Going to the beach 🏖️';
+  if (destination === 'zoo') return 'Going to the zoo 🦁';
+  return 'Going home 🏠';
+}
+
+function arrivalMessage(destination) {
+  if (destination === 'school') return '🚗 You arrived at school!';
+  if (destination === 'playground') return '🚗 You arrived at the playground!';
+  if (destination === 'beach') return '🚗 You arrived at the beach! 🏖️';
+  if (destination === 'zoo') return '🚗 You arrived at the zoo! 🦁';
+  return '🚗 Home sweet home!';
+}
+
+function completeTravelStep(destination, stepId) {
+  if (stepId) {
+    markDayStepDone(stepId);
+    return;
+  }
+  const current = getCurrentDayStep();
+  if (current?.kind === 'travel' && current.destination === destination) {
+    markDayStepDone(current.id);
+  } else if (destination === 'school') {
+    markDayStepDone('drive_school');
+  } else if (destination === 'fort') {
+    // Preserve the original school-day rule: only count the drive home after
+    // school or playground progress. Beach/zoo drives are always meaningful.
+    if (getDayPack().id !== 'school-day' || state.school?.teacherSolved || state.playground?.played) {
+      markDayStepDone('drive_home');
+    }
+  }
+}
+
+function startCarDrive(destination, stepId = null) {
   if (state.car?.active || state.transition) return;
-  state.car = { active: true, phase: 'ready', timer: 0, destination };
+  state.car = { active: true, phase: 'ready', timer: 0, destination, stepId };
   updateDayPlanUI();
   state.paused = true;
   state.kid.targetX = null;
@@ -1671,30 +2078,25 @@ function updateCar(dt) {
   car.timer += dt;
   if (car.phase === 'driving') {
     if (car.timer > 1.8) {
+      const dest = car.destination || 'fort';
+      const travelStepId = car.stepId;
       car.active = false;
       car.phase = 'idle';
       state.paused = false;
-      const dest = car.destination || 'fort';
       const keepMode = state.mode === 'freeplay' ? 'freeplay' : 'playing';
-      const preserve = {
-        fortPieces: state.fortPieces, tableMess: state.tableMess, homework: state.homework,
-        bath: state.bath, bed: state.bed, playground: state.playground, school: state.school,
-        dinner: state.dinner, breakfast: state.breakfast, lunch: state.lunch, dayPlan: state.dayPlan, activeDayId: state.activeDayId, outfitMode: state.outfitMode, pendingDayEntry: state.pendingDayEntry,
-        cookiesEaten: state.cookiesEaten, timeLeft: state.timeLeft, elapsed: state.elapsed,
-      };
+      const preserve = snapshotProgress();
       state.scene = dest;
       resetGame(keepMode, true);
-      Object.assign(state, preserve);
+      restoreProgress(preserve);
       updateDayPlanUI();
       updateHud();
       initPickers();
-      if (dest === 'school') { markDayStepDone('drive_school'); }
-      if (dest === 'fort' && (state.school?.teacherSolved || state.playground?.played)) { markDayStepDone('drive_home'); }
+      completeTravelStep(dest, travelStepId);
       if (dest === 'school' && getCurrentDayStep()?.id === 'school') {
         state.pendingDayEntry = false;
         updateDayPlanUI();
       }
-      showToast(dest === 'school' ? '🚗 You arrived at school!' : dest === 'playground' ? '🚗 You arrived at the playground!' : '🚗 Home sweet home!', 2.4);
+      showToast(arrivalMessage(dest), 2.4);
     }
   }
 }
@@ -1702,46 +2104,144 @@ function updateCar(dt) {
 function drawCarOverlay(ctx) {
   const car = state.car;
   if (!car?.active) return;
-  ctx.save();
-  ctx.fillStyle = 'rgba(15,23,42,0.45)';
-  ctx.fillRect(0,0,W,H);
-  // road
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 360, W, 120);
-  ctx.fillStyle = '#fef08a';
-  for (let i=0;i<8;i++) ctx.fillRect(30+i*120, 415, 60, 8);
-  // car body
   const t = car.phase === 'driving' ? car.timer : 0;
-  const x = car.phase === 'driving' ? 120 + t * 320 : 260;
-  const y = 280;
+  const scroll = car.phase === 'driving' ? t * 420 : 0;
+
+  ctx.save();
+  // Full-screen travel scene: sky, hills, town, and the open road.
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#38bdf8');
+  sky.addColorStop(0.62, '#bae6fd');
+  sky.addColorStop(1, '#fde68a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Sun and clouds
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(820, 82, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  [[140, 82, 50], [196, 90, 34], [560, 66, 42], [610, 74, 28]].forEach(([cx, cy, r]) => {
+    ctx.beginPath();
+    ctx.arc(cx - (scroll * 0.2) % 960, cy, r, 0, Math.PI * 2);
+    ctx.arc(cx + 960 - (scroll * 0.2) % 960, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Rolling hills
+  ctx.fillStyle = '#86efac';
+  ctx.beginPath();
+  ctx.moveTo(0, 300);
+  for (let x = 0; x <= W; x += 80) {
+    ctx.lineTo(x, 280 + Math.sin((x + scroll * 0.35) / 120) * 28);
+  }
+  ctx.lineTo(W, 390);
+  ctx.lineTo(0, 390);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(0, 350, W, 80);
+
+  // Houses and trees scrolling by
+  for (let i = 0; i < 6; i++) {
+    const base = (i * 210 - scroll * 0.7) % 1260;
+    const x = base < -120 ? base + 1260 : base;
+    const y = 318;
+    ctx.fillStyle = i % 2 ? '#fca5a5' : '#fcd34d';
+    roundRect(x, y, 76, 58, 6);
+    ctx.fill();
+    ctx.fillStyle = '#b91c1c';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y);
+    ctx.lineTo(x + 38, y - 34);
+    ctx.lineTo(x + 84, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(x + 14, y + 18, 16, 16);
+    ctx.fillRect(x + 46, y + 18, 16, 16);
+    ctx.fillStyle = '#a16207';
+    ctx.fillRect(x + 150, y + 20, 10, 42);
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.arc(x + 155, y + 12, 25, 0, Math.PI * 2);
+    ctx.arc(x + 136, y + 26, 18, 0, Math.PI * 2);
+    ctx.arc(x + 174, y + 26, 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Road
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 390, W, 150);
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 390, W, 10);
+  ctx.fillStyle = '#fef08a';
+  const dashOffset = scroll % 140;
+  for (let i = -1; i < 8; i++) {
+    ctx.fillRect(i * 140 - dashOffset, 458, 78, 10);
+  }
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 400, W, 5);
+  ctx.fillRect(0, 520, W, 5);
+
+  // Car
+  const x = car.phase === 'driving' ? 100 + t * 360 : 300;
+  const y = 268;
   ctx.fillStyle = '#ef4444';
-  roundRect(x, y+40, 260, 80, 16); ctx.fill();
+  roundRect(x, y + 44, 270, 84, 18);
+  ctx.fill();
+  ctx.fillStyle = '#b91c1c';
+  roundRect(x, y + 44, 270, 22, 18);
+  ctx.fill();
   ctx.fillStyle = '#bfdbfe';
-  roundRect(x+45, y, 140, 60, 14); ctx.fill();
+  roundRect(x + 48, y, 140, 64, 14);
+  ctx.fill();
   ctx.fillStyle = '#1f2937';
-  ctx.beginPath(); ctx.arc(x+60, y+125, 28, 0, Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+200, y+125, 28, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + 58, y + 130, 28, 0, Math.PI * 2);
+  ctx.arc(x + 210, y + 130, 28, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#94a3b8';
-  ctx.beginPath(); ctx.arc(x+60, y+125, 12, 0, Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+200, y+125, 12, 0, Math.PI*2); ctx.fill();
-  // passengers (simple heads)
+  ctx.beginPath();
+  ctx.arc(x + 58, y + 130, 12, 0, Math.PI * 2);
+  ctx.arc(x + 210, y + 130, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Passengers
   ctx.fillStyle = state.parentTone?.skin || '#f1c27d';
-  ctx.beginPath(); ctx.arc(x+95, y+35, 16,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+145, y+35, 16,0,Math.PI*2); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + 92, y + 36, 16, 0, Math.PI * 2);
+  ctx.arc(x + 145, y + 36, 16, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = state.kidPreset.skin;
-  ctx.beginPath(); ctx.arc(x+185, y+45, 14,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 28px Fredoka, system-ui, sans-serif';
+  ctx.beginPath();
+  ctx.arc(x + 190, y + 44, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(x + 224, y + 82, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // HUD copy
+  ctx.fillStyle = 'rgba(15,23,42,0.82)';
+  roundRect(W / 2 - 230, 32, 460, 96, 22);
+  ctx.fill();
+  ctx.fillStyle = '#fff7ed';
+  ctx.font = 'bold 30px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(car.phase === 'driving' ? 'Driving...' : 'Ready to drive!', W/2, 90);
-  ctx.font = '20px Fredoka, system-ui, sans-serif';
-  ctx.fillText(car.destination === 'school' ? 'Going to school 🏫' : 'Going home 🏠', W/2, 130);
+  ctx.fillText(car.phase === 'driving' ? 'On the road...' : 'Ready to drive?', W / 2, 72);
+  ctx.font = '19px Fredoka, system-ui, sans-serif';
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText(travelLabel(car.destination), W / 2, 110);
+
   if (car.phase !== 'driving') {
     ctx.fillStyle = '#fde047';
-    roundRect(W/2-120, 170, 240, 56, 18); ctx.fill();
+    roundRect(W / 2 - 130, 160, 260, 58, 18);
+    ctx.fill();
     ctx.fillStyle = '#78350f';
     ctx.font = 'bold 24px Fredoka, system-ui, sans-serif';
-    ctx.fillText('Buckle up & Go! 🚗', W/2, 206);
+    ctx.fillText('Buckle up & Go! 🚗', W / 2, 197);
   }
   ctx.restore();
 }
@@ -2022,26 +2522,11 @@ function update(dt) {
       state.kid.x += 90 * dt;
       if (tr.alpha >= 1) {
         const keepMode = state.mode === 'freeplay' ? 'freeplay' : 'playing';
-        const preserve = {
-          fortPieces: state.fortPieces,
-          tableMess: state.tableMess,
-          homework: state.homework,
-          bath: state.bath,
-          bed: state.bed,
-          playground: state.playground,
-          school: state.school,
-          dinner: state.dinner,
-          breakfast: state.breakfast,
-          lunch: state.lunch,
-          dayPlan: state.dayPlan, activeDayId: state.activeDayId, outfitMode: state.outfitMode, pendingDayEntry: state.pendingDayEntry,
-          cookiesEaten: state.cookiesEaten,
-          timeLeft: state.timeLeft,
-          elapsed: state.elapsed,
-        };
+        const preserve = snapshotProgress();
         state.scene = tr.nextScene;
         resetGame(keepMode, true);
         // restore progress across scene transitions
-        Object.assign(state, preserve);
+        restoreProgress(preserve);
         updateDayPlanUI();
         updateHud();
         initPickers();
@@ -2186,7 +2671,11 @@ function update(dt) {
         showToast(
           state.scene === 'bath'
             ? '👣 Footsteps in the hallway... Mom is checking in!'
-            : '👣 Footsteps from the kitchen... Dad is peeking in!',
+            : state.scene === 'beach'
+              ? '👣 Mom walks over with sunscreen... checking in!'
+              : state.scene === 'zoo'
+                ? '👣 Dad checks the zoo map... checking in!'
+                : '👣 Footsteps from the kitchen... Dad is peeking in!',
           2.4
         );
       }
@@ -2222,7 +2711,7 @@ function roundRect(x, y, w, h, r) {
 
 function drawRoomBackground() {
   // Progress through afternoon (0 = bright afternoon, 1 = golden sunset)
-  const sunset = state.mode === 'freeplay' ? 0.2 : 1 - Math.max(0, state.timeLeft / TOTAL_TIME);
+  const sunset = state.mode === 'freeplay' ? 0.2 : 1 - Math.max(0, state.timeLeft / (state.dayDuration || TOTAL_TIME));
 
   // Wall gradient
   const wallGrad = ctx.createLinearGradient(0, 0, 0, 342);
@@ -3245,6 +3734,18 @@ function render() {
     drawParticlesAndOverlay();
     return;
   }
+  if (state.scene === 'beach') {
+    drawBeachScene(ctx, state, W, H, drawKid, drawPet);
+    drawDad();
+    drawParticlesAndOverlay();
+    return;
+  }
+  if (state.scene === 'zoo') {
+    drawZooScene(ctx, state, W, H, drawKid, drawPet);
+    drawDad();
+    drawParticlesAndOverlay();
+    return;
+  }
   drawRoomBackground();
   drawFurniture();
   drawFort();
@@ -3260,8 +3761,27 @@ function render() {
 // ---------- Setup Pickers & Buttons ----------
 
 function initPickers() {
+  if (ui.titleDesc) ui.titleDesc.textContent = getDayPack().blurb;
+
+  if (ui.dayPicker) {
+    ui.dayPicker.replaceChildren();
+    DAY_PACKS.forEach((pack) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-chip day-picker-chip' + (state.dayPackId === pack.id ? ' active' : '');
+      btn.textContent = `${pack.emoji} ${pack.title}`;
+      btn.title = pack.blurb;
+      btn.addEventListener('click', () => {
+        sfx.pickup();
+        selectDayPack(pack);
+      });
+      ui.dayPicker.append(btn);
+    });
+  }
+
   ui.scenePicker.replaceChildren();
-  SCENES.forEach((sc) => {
+  const pickerScenes = state.mode === 'freeplay' ? SCENES : getDayScenes();
+  pickerScenes.forEach((sc) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'picker-chip' + (state.scene === sc.id ? ' active' : '');
@@ -3334,7 +3854,7 @@ if (ui.btnDayplanSkip) ui.btnDayplanSkip.addEventListener('click', () => { advan
 
 ui.btnStart.addEventListener('click', () => {
   sfx.sparkle();
-  state.scene = DAY_PLAN[0].scene;
+  state.scene = getDayPack().startScene;
   resetGame('playing');
 });
 
@@ -3378,12 +3898,23 @@ ui.btnRing.addEventListener('click', () => {
     startCarDrive('fort');
     return;
   }
+  if (state.scene === 'beach') {
+    if (!state.beach.picnicDone) { openBeachPicnic(); return; }
+    startCarDrive('fort');
+    return;
+  }
+  if (state.scene === 'zoo') {
+    if (!state.zoo.picnicDone) { openZooPicnic(); return; }
+    startCarDrive('fort');
+    return;
+  }
   finishAfternoon();
 });
 
 ui.btnRestart.addEventListener('click', () => {
   ui.titleModal.hidden = false;
   state.paused = true;
+  initPickers();
 });
 
 ui.btnEndFree.addEventListener('click', () => {
@@ -3396,7 +3927,7 @@ ui.btnEndFree.addEventListener('click', () => {
 });
 
 ui.btnEndAgain.addEventListener('click', () => {
-  state.scene = DAY_PLAN[0].scene;
+  state.scene = getDayPack().startScene;
   resetGame('playing');
 });
 
@@ -3405,6 +3936,31 @@ state.fortPieces = FORT_PIECES.map((p) => ({ ...p, x: p.startX, y: p.startY, pla
 state.tableMess = TABLE_MESS.map((m) => ({ ...m, cleared: false }));
 initPickers();
 updateHud();
+
+// Small debug hook for local smoke tests; does nothing unless ?debug is present.
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__wwyd = {
+    state,
+    getDayPack,
+    selectDayPack,
+    buildSandcastle,
+    splashInWaves,
+    collectShell,
+    visitZooAnimal,
+    visitPettingZoo,
+    rideZooTrain,
+    markDayStepDone,
+    resetGame,
+    startCarDrive,
+    startSceneTransition,
+    enterDayStep,
+    advanceDayPlan,
+    updateCar,
+    openMealSequence,
+    updateHud,
+    updateDayPlanUI,
+  };
+}
 
 let lastTs = performance.now();
 function loop(ts) {

@@ -256,6 +256,8 @@ export const SCENES = [
   { id: 'fort', label: '⛺ Living Room', room: 'Living Room' },
   { id: 'playground', label: '🛝 Playground', room: 'Playground' },
   { id: 'school', label: '🏫 School', room: 'School' },
+  { id: 'beach', label: '🏖️ Beach', room: 'Sunny Beach' },
+  { id: 'zoo', label: '🦁 Zoo', room: 'City Zoo' },
   { id: 'bath', label: '🛁 Bath Time', room: 'Bathroom' },
   { id: 'bed', label: '🛏️ Bedroom', room: 'Bedtime' },
 ];
@@ -461,6 +463,58 @@ export const PLAYGROUND_CHECKINS = {
   },
 };
 
+// ---------- Beach ----------
+
+export const BEACH_CHECKINS = {
+  sunscreen: {
+    line: 'Beach check-in! Did you put on sunscreen and find a shady spot for the picnic?',
+    options: [
+      { id: 'moreTime', label: 'Can I have 30 more seconds in the waves?', effect: 'time' },
+      { id: 'cheer', label: 'I am building the best sandcastle! 🏰', effect: 'cheer' },
+    ],
+  },
+  almostDone: {
+    line: 'Sandy toes and seashell pockets! Ready for a picnic lunch soon?',
+    options: [
+      { id: 'moreTime', label: 'One more splash, please!', effect: 'time' },
+      { id: 'cheer', label: 'I found so many shells! 🐚', effect: 'cheer' },
+    ],
+  },
+  allDone: {
+    line: 'Sandcastle built, shells collected, and lunch packed. What a beach day!',
+    options: [
+      { id: 'moreTime', label: 'Can I watch the waves a little longer?', effect: 'time' },
+      { id: 'cheer', label: 'Best beach day ever! ☀️', effect: 'cheer' },
+    ],
+  },
+};
+
+// ---------- Zoo ----------
+
+export const ZOO_CHECKINS = {
+  start: {
+    line: 'Zoo check-in! Stay close and tell me which animal you want to see first.',
+    options: [
+      { id: 'moreTime', label: 'Can I have 30 more seconds at this exhibit?', effect: 'time' },
+      { id: 'cheer', label: 'The giraffes are so tall! 🦒', effect: 'cheer' },
+    ],
+  },
+  almostDone: {
+    line: 'You have met so many animals! Shall we ride the train or visit the petting zoo?',
+    options: [
+      { id: 'moreTime', label: 'One more look at the monkeys, please!', effect: 'time' },
+      { id: 'cheer', label: 'I want to ride the zoo train! 🚂', effect: 'cheer' },
+    ],
+  },
+  allDone: {
+    line: 'Animals visited, train ridden, and lunch eaten. You are a zoo expert!',
+    options: [
+      { id: 'moreTime', label: 'Can I wave goodbye to the elephants?', effect: 'time' },
+      { id: 'cheer', label: 'Zoo day was the best! 🦁', effect: 'cheer' },
+    ],
+  },
+};
+
 // ---------- School / Teacher ----------
 
 export const SCHOOL_ACTIVITIES = [
@@ -543,6 +597,12 @@ export const LUNCH_STEPS = [
   { id: 'eat', label: 'Eat lunch 🥪', doneLabel: 'Lunch finished!' },
 ];
 
+export const PICNIC_STEPS = [
+  { id: 'spread', label: 'Spread the picnic blanket 🧺', doneLabel: 'Blanket ready!' },
+  { id: 'serve', label: 'Unpack sandwiches & fruit 🥪', doneLabel: 'Picnic served!' },
+  { id: 'eat', label: 'Eat together in the sunshine ☀️', doneLabel: 'Yummy picnic!' },
+];
+
 export const MEAL_LINES = {
   breakfast: [
     'Mom: "Good morning! Pancakes or cereal today?"',
@@ -556,18 +616,125 @@ export const MEAL_LINES = {
   ],
 };
 
+export const PICNIC_LINES = [
+  'Mom: "What a perfect spot for a picnic!"',
+  'Dad: "Sandwich, fruit, and a little sunshine. Best lunch ever."',
+  'You: "I helped pack everything. This tastes extra yummy!"',
+];
+
+export const MEAL_CONFIGS = {
+  breakfast: {
+    title: '🥞 Breakfast with Family',
+    steps: BREAKFAST_STEPS,
+    lines: MEAL_LINES.breakfast,
+    emojis: ['🥣🍓', '🥞🍌', '😋🥛'],
+    closeLabel: 'Yum! Back to Room',
+    donePrompt: 'Breakfast was yummy! Ready for the day.',
+    doneLine: 'Mom & Dad: "Great breakfast! Have an awesome day!"',
+  },
+  lunch: {
+    title: '🥪 School Cafeteria',
+    steps: LUNCH_STEPS,
+    lines: MEAL_LINES.lunch,
+    emojis: ['🍎🥪', '🧃🍽️', '😋🍪'],
+    closeLabel: 'Back to Class',
+    donePrompt: 'Lunch is done! Time for recess or class.',
+    doneLine: 'That was a good lunch break!',
+  },
+  picnic: {
+    title: '🧺 Picnic Lunch',
+    steps: PICNIC_STEPS,
+    lines: PICNIC_LINES,
+    emojis: ['🧺🌞', '🥪🍓', '😋🥤'],
+    closeLabel: 'Back to Adventure',
+    donePrompt: 'Picnic lunch is done! What a tasty adventure.',
+    doneLine: 'Mom & Dad: "Best picnic ever. Thanks for helping!"',
+  },
+  dinner: {
+    title: '🍽️ Dinner with Family',
+    steps: DINNER_STEPS,
+    lines: DINNER_LINES,
+    emojis: ['🍽️🥛', '🥘🥗🍝', '🍝😋🥛'],
+    closeLabel: 'Yum! Back to Room',
+    donePrompt: 'Dinner was delicious! Everyone helped and ate together.',
+    doneLine: 'Mom & Dad: "Thanks for eating with us. That was a great family dinner!"',
+  },
+};
+
 export const DAY_PLAN = [
-  { id: 'wake', label: 'Wake Up', scene: 'bed', hint: 'Good morning! It’s a school day. Tap the floor to climb out of bed.' },
-  { id: 'ready', label: 'Get Ready', scene: 'bath', hint: 'Time to freshen up. Brush at the mirror and wash your hands at the sink.' },
-  { id: 'dress', label: 'Get Dressed', scene: 'bed', hint: 'All clean! Tap the wardrobe to swap your star pajamas for school clothes.' },
-  { id: 'breakfast', label: 'Breakfast', scene: 'fort', hint: 'Breakfast is ready. Join your family and help set the table.' },
-  { id: 'drive_school', label: 'Drive to School', scene: 'school', hint: 'Buckle up and go to school.' },
-  { id: 'school', label: 'School Time', scene: 'school', hint: 'Teacher, desk, and cubby.' },
-  { id: 'lunch', label: 'Lunch', scene: 'school', hint: 'Eat lunch at school.' },
-  { id: 'playground', label: 'Recess', scene: 'playground', hint: 'Play on the playground.' },
-  { id: 'drive_home', label: 'Drive Home', scene: 'fort', hint: 'Drive back home.' },
-  { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', hint: 'Eat dinner with parents and relax.' },
-  { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', hint: 'Bath/PJs if you want.' },
-  { id: 'bedtime', label: 'Bedtime', scene: 'bed', hint: 'The stars are out. Choose a story, then climb under the quilt.' },
+  { id: 'wake', label: 'Wake Up', scene: 'bed', kind: 'scene', hint: 'Good morning! It’s a school day. Tap the floor to climb out of bed.' },
+  { id: 'ready', label: 'Get Ready', scene: 'bath', kind: 'scene', hint: 'Time to freshen up. Brush at the mirror and wash your hands at the sink.' },
+  { id: 'dress', label: 'Get Dressed', scene: 'bed', kind: 'scene', hint: 'All clean! Tap the wardrobe to swap your star pajamas for school clothes.' },
+  { id: 'breakfast', label: 'Breakfast', scene: 'fort', kind: 'meal', meal: 'breakfast', hint: 'Breakfast is ready. Join your family and help set the table.' },
+  { id: 'drive_school', label: 'Drive to School', scene: 'school', kind: 'travel', destination: 'school', hint: 'Buckle up and go to school.' },
+  { id: 'school', label: 'School Time', scene: 'school', kind: 'activity', hint: 'Teacher, desk, and cubby.' },
+  { id: 'lunch', label: 'Lunch', scene: 'school', kind: 'meal', meal: 'lunch', hint: 'Eat lunch at school.' },
+  { id: 'playground', label: 'Recess', scene: 'playground', kind: 'activity', hint: 'Play on the playground.' },
+  { id: 'drive_home', label: 'Drive Home', scene: 'fort', kind: 'travel', destination: 'fort', hint: 'Drive back home.' },
+  { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', kind: 'meal', meal: 'dinner', hint: 'Eat dinner with parents and relax.' },
+  { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', kind: 'scene', hint: 'Bath/PJs if you want.' },
+  { id: 'bedtime', label: 'Bedtime', scene: 'bed', kind: 'scene', hint: 'The stars are out. Choose a story, then climb under the quilt.' },
+];
+
+export const BEACH_DAY_PLAN = [
+  { id: 'wake', label: 'Wake Up', scene: 'bed', kind: 'scene', hint: 'Good morning! It’s a beach day. Tap the floor to climb out of bed.' },
+  { id: 'ready', label: 'Get Ready', scene: 'bath', kind: 'scene', hint: 'Brush your teeth and wash your hands before the beach.' },
+  { id: 'dress', label: 'Get Dressed', scene: 'bed', kind: 'scene', hint: 'Put on your school clothes so you are ready for adventure.' },
+  { id: 'breakfast', label: 'Breakfast', scene: 'fort', kind: 'meal', meal: 'breakfast', hint: 'Fuel up with a family breakfast before the drive.' },
+  { id: 'drive_beach', label: 'Drive to the Beach', scene: 'beach', kind: 'travel', destination: 'beach', hint: 'Buckle up! The beach is a car ride away.' },
+  { id: 'beach_fun', label: 'Beach Fun', scene: 'beach', kind: 'activity', hint: 'Build a sandcastle, splash in the waves, and collect 3 shells.' },
+  { id: 'beach_lunch', label: 'Picnic Lunch', scene: 'beach', kind: 'meal', meal: 'picnic', hint: 'Picnic lunch on the sand with your family.' },
+  { id: 'drive_home', label: 'Drive Home', scene: 'fort', kind: 'travel', destination: 'fort', hint: 'Pack up and drive home with sandy toes.' },
+  { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', kind: 'meal', meal: 'dinner', hint: 'Eat dinner with parents and relax after a big beach day.' },
+  { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', kind: 'scene', hint: 'Wash off the sand and put on cozy pajamas.' },
+  { id: 'bedtime', label: 'Bedtime', scene: 'bed', kind: 'scene', hint: 'The stars are out. Choose a story, then climb under the quilt.' },
+];
+
+export const ZOO_DAY_PLAN = [
+  { id: 'wake', label: 'Wake Up', scene: 'bed', kind: 'scene', hint: 'Good morning! It’s a zoo day. Tap the floor to climb out of bed.' },
+  { id: 'ready', label: 'Get Ready', scene: 'bath', kind: 'scene', hint: 'Brush your teeth and wash your hands before the zoo.' },
+  { id: 'dress', label: 'Get Dressed', scene: 'bed', kind: 'scene', hint: 'Put on your school clothes so you are ready for adventure.' },
+  { id: 'breakfast', label: 'Breakfast', scene: 'fort', kind: 'meal', meal: 'breakfast', hint: 'Fuel up with a family breakfast before the drive.' },
+  { id: 'drive_zoo', label: 'Drive to the Zoo', scene: 'zoo', kind: 'travel', destination: 'zoo', hint: 'Buckle up! The zoo is a car ride away.' },
+  { id: 'zoo_animals', label: 'Visit the Animals', scene: 'zoo', kind: 'activity', hint: 'Visit the elephants, monkeys, and giraffes.' },
+  { id: 'zoo_fun', label: 'Petting Zoo & Train', scene: 'zoo', kind: 'activity', hint: 'Say hello at the petting zoo and ride the zoo train.' },
+  { id: 'zoo_lunch', label: 'Picnic Lunch', scene: 'zoo', kind: 'meal', meal: 'picnic', hint: 'Picnic lunch at the zoo with your family.' },
+  { id: 'drive_home', label: 'Drive Home', scene: 'fort', kind: 'travel', destination: 'fort', hint: 'Wave goodbye to the animals and drive home.' },
+  { id: 'dinner', label: 'Dinner & Free Time', scene: 'fort', kind: 'meal', meal: 'dinner', hint: 'Eat dinner with parents and tell them about the animals.' },
+  { id: 'evening_bath', label: 'Evening Bath (Optional)', scene: 'bath', kind: 'scene', hint: 'Bath and cozy pajamas after a wild day.' },
+  { id: 'bedtime', label: 'Bedtime', scene: 'bed', kind: 'scene', hint: 'The stars are out. Choose a story, then climb under the quilt.' },
+];
+
+export const DAY_PACKS = [
+  {
+    id: 'school-day',
+    title: 'One School Day',
+    emoji: '🏫',
+    blurb: 'Wake up, go to school, play at recess, and come home for dinner.',
+    startScene: 'bed',
+    scenes: ['bed', 'bath', 'fort', 'school', 'playground'],
+    duration: 150,
+    steps: DAY_PLAN,
+  },
+  {
+    id: 'beach-day',
+    title: 'A Day at the Beach',
+    emoji: '🏖️',
+    blurb: 'Pack a picnic, build sandcastles, splash in the waves, and collect shells.',
+    startScene: 'bed',
+    scenes: ['bed', 'bath', 'fort', 'beach'],
+    duration: 180,
+    steps: BEACH_DAY_PLAN,
+  },
+  {
+    id: 'zoo-day',
+    title: 'Visit the Zoo',
+    emoji: '🦁',
+    blurb: 'Meet elephants, monkeys, and giraffes, then ride the zoo train.',
+    startScene: 'bed',
+    scenes: ['bed', 'bath', 'fort', 'zoo'],
+    duration: 180,
+    steps: ZOO_DAY_PLAN,
+  },
 ];
 
