@@ -1,0 +1,6 @@
+{
+  "name": "wwyd-livive-net",
+  "url": "https://wwyd.livive.net",
+  "port": 8080,
+  "testCommand": "node --test test/day-packs.test.mjs"
+}
