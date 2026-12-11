@@ -67,6 +67,22 @@ The game is intentionally dependency-free; its source is the reference.
 | [test/day-packs.test.mjs](test/day-packs.test.mjs) | validates every day pack, scene, meal, and score path |
 | [docker/](docker/) | nginx image and compose file for local serving |
 
+## Automation API
+
+```js
+window.wwyd.version; // 1
+window.wwyd.control.getState(); // plain JSON snapshot + tour status
+window.wwyd.control.startTour(); // start a school day, pet the buddy, tidy up,
+                                 // build fort pieces, advance the day plan
+window.wwyd.control.stopTour();
+window.wwyd.control.restart();
+```
+
+`wwyd:event` carries `{ v: 1, type, label, ... }` (`turn`, `win`, `score`,
+`state`, `step`) for tour steps, completed day steps, homework/brush-teeth
+wins, and tour completion. Real keyboard or pointer input stops the tour. The
+`?debug` `window.__wwyd` hook is unchanged.
+
 ## Project layout
 
 ```

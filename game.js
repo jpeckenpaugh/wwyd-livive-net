@@ -1,5 +1,6 @@
 import { openSketchbook } from './sketchbook.js';
 import { sfx } from './audio.js';
+import { createTourController } from './tour.js';
 import {
   KID_PRESETS,
   PET_PRESETS,
@@ -161,6 +162,15 @@ const ui = {
   btnEndFree: document.getElementById('btn-end-free'),
   btnEndAgain: document.getElementById('btn-end-again'),
 };
+
+function dispatchWwydEvent(detail) {
+  if (typeof CustomEvent !== 'function' || typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  try {
+    window.dispatchEvent(new CustomEvent('wwyd:event', { detail: { v: 1, ...detail } }));
+  } catch {
+    // A broken listener must never break gameplay.
+  }
+}
 
 function pickRandomParentTone() {
   return PARENT_TONES[Math.floor(Math.random() * PARENT_TONES.length)];
@@ -743,6 +753,7 @@ function renderHomeworkQuestion() {
             sfx.sparkle();
             spawnParticles(HOMEWORK_SPOT.x + 20, HOMEWORK_SPOT.y, '#38bdf8', 20, 'spark');
             showToast('📘 Homework finished! Gold star earned! ⭐', 3.2);
+            dispatchWwydEvent({ type: 'win', label: 'homework', score: 100, solved: hw.total });
           }, 520);
         } else {
           setTimeout(() => renderHomeworkQuestion(), 520);
@@ -875,6 +886,7 @@ function renderTeethGrid() {
           sfx.sparkle();
           spawnParticles(500, 210, '#38bdf8', 20, 'spark');
           showToast('🪥 Minty-fresh! Super sparkly smile! ✨', 3.0);
+          dispatchWwydEvent({ type: 'win', label: 'brush-teeth', score: 100 });
         }, 420);
       }
     };
@@ -1450,6 +1462,14 @@ function markDayStepDone(id) {
     state.pendingDayEntry = Boolean(next);
   }
   updateDayPlanUI();
+  const done = state.dayPlan.filter((item) => item.status === 'done').length;
+  dispatchWwydEvent({
+    type: 'step',
+    label: 'day-step-done',
+    stepId: step.id,
+    done,
+    total: state.dayPlan.length
+  });
 }
 
 function enterDayStep(step) {
@@ -3936,6 +3956,182 @@ state.fortPieces = FORT_PIECES.map((p) => ({ ...p, x: p.startX, y: p.startY, pla
 state.tableMess = TABLE_MESS.map((m) => ({ ...m, cleared: false }));
 initPickers();
 updateHud();
+
+// ---------- Guided tour / control API ----------
+
+function buildWwydTourSteps() {
+  return [
+    {
+      label: 'start-day',
+      run() {
+        const pack = DAY_PACKS.find((item) => item.id === 'school-day') || DAY_PACKS[0];
+        if (pack) selectDayPack(pack);
+        state.scene = 'fort';
+        resetGame('playing');
+        state.activeDayId = 'wake';
+        state.pendingDayEntry = false;
+        updateDayPlanUI();
+        updateHud();
+        dispatchWwydEvent({
+          type: 'state',
+          label: 'day-started',
+          dayPackId: state.dayPackId,
+          scene: state.scene
+        });
+      }
+    },
+    {
+      label: 'pet-buddy',
+      run() {
+        petThePet();
+      }
+    },
+    {
+      label: 'tidy-table',
+      run() {
+        const item = state.tableMess.find((entry) => !entry.cleared);
+        if (item) clearMessItem(item);
+      }
+    },
+    {
+      label: 'build-fort',
+      run() {
+        const piece = state.fortPieces.find((entry) => !entry.placed);
+        if (piece) placeFortPiece(piece);
+      }
+    },
+    {
+      label: 'build-fort-more',
+      run() {
+        const piece = state.fortPieces.find((entry) => !entry.placed);
+        if (piece) placeFortPiece(piece);
+      }
+    },
+    {
+      label: 'advance-day-plan',
+      run() {
+        for (const step of state.dayPlan.slice(0, 3)) {
+          if (step.status === 'todo') step.status = 'done';
+        }
+        const next = state.dayPlan.find((step) => step.status === 'todo');
+        state.activeDayId = next?.id ?? null;
+        state.pendingDayEntry = false;
+        updateDayPlanUI();
+        updateHud();
+        dispatchWwydEvent({
+          type: 'state',
+          label: 'day-plan-advanced',
+          done: state.dayPlan.filter((step) => step.status === 'done').length,
+          total: state.dayPlan.length
+        });
+      }
+    },
+    {
+      label: 'show-day-plan',
+      run() {
+        openDayPlan();
+      }
+    },
+    {
+      label: 'close-day-plan',
+      run() {
+        closeDayPlan();
+      }
+    },
+    {
+      label: 'cozy-score',
+      run() {
+        dispatchWwydEvent({
+          type: 'score',
+          label: 'cozy',
+          score: getCozyScore(),
+          fortPlaced: getPlacedFortCount(),
+          messCleared: getClearedMessCount()
+        });
+      }
+    }
+  ];
+}
+
+function wwydTourCleanup() {
+  if (ui.dayplanModal && !ui.dayplanModal.hidden) closeDayPlan();
+  if (ui.dadPopup) ui.dadPopup.hidden = true;
+  if (state.dad) state.dad.dialogueOpen = false;
+  if (state.mode !== 'title' && state.mode !== 'ended') state.paused = false;
+}
+
+const tourController = createTourController({
+  steps: buildWwydTourSteps(),
+  intervalMs: 900,
+  dispatch: dispatchWwydEvent,
+  onStop: wwydTourCleanup
+});
+
+function getWwydControlState() {
+  const pack = getDayPack();
+  return {
+    game: 'wwyd',
+    version: 1,
+    tour: tourController.getState(),
+    state: {
+      mode: state.mode,
+      scene: state.scene,
+      paused: state.paused,
+      dayPackId: pack?.id || state.dayPackId,
+      dayPackTitle: pack?.title || '',
+      activeStepId: state.activeDayId,
+      dayPlan: state.dayPlan.map((step) => ({
+        id: step.id,
+        label: step.label,
+        scene: step.scene || null,
+        kind: step.kind || null,
+        status: step.status
+      })),
+      cozyScore: getCozyScore(),
+      fort: { placed: getPlacedFortCount(), total: state.fortPieces.length },
+      table: { cleared: getClearedMessCount(), total: state.tableMess.length },
+      homework: {
+        solved: state.homework.solved,
+        total: state.homework.total,
+        done: state.homework.done
+      },
+      bath: {
+        teethBrushed: Boolean(state.bath?.teethBrushed),
+        bubblesPopped: state.bath?.bubblesPopped || 0
+      },
+      pet: { name: state.petPreset?.name || '', pets: state.pet.happyCount },
+      cookies: state.cookiesEaten
+    }
+  };
+}
+
+const wwydControl = {
+  getState() {
+    return JSON.parse(JSON.stringify(getWwydControlState()));
+  },
+  startTour() {
+    return tourController.start();
+  },
+  stopTour() {
+    return tourController.stop('api');
+  },
+  restart() {
+    tourController.stop('restart');
+    return tourController.start();
+  }
+};
+
+window.wwyd = {
+  version: 1,
+  control: wwydControl
+};
+
+window.addEventListener('keydown', (event) => {
+  if (event.isTrusted && tourController.isActive()) tourController.stop('user-input');
+}, true);
+window.addEventListener('pointerdown', (event) => {
+  if (event.isTrusted && tourController.isActive()) tourController.stop('user-input');
+}, true);
 
 // Small debug hook for local smoke tests; does nothing unless ?debug is present.
 if (new URLSearchParams(location.search).has('debug')) {
